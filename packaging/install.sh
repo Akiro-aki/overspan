@@ -37,6 +37,7 @@ icon="$prefix/share/icons/hicolor/scalable/apps/overspan.svg"
 unit="$HOME/.config/systemd/user/overspan.service"
 xdg_auto="$HOME/.config/autostart/overspan.desktop"
 rule=/etc/udev/rules.d/70-overspan-uinput.rules
+usbrule=/etc/udev/rules.d/70-overspan-usb.rules
 modload=/etc/modules-load.d/overspan.conf
 
 if [ "$uninstall" -eq 1 ]; then
@@ -46,8 +47,8 @@ if [ "$uninstall" -eq 1 ]; then
     if [ "$system" -eq 1 ]; then as_root rm -f "$f"; else rm -f "$f"; fi
   done
   rm -f "$unit" "$xdg_auto"
-  if [ -e "$rule" ] || [ -e "$modload" ]; then
-    echo "Removing the input rule (sudo)"; as_root rm -f "$rule" "$modload"
+  if [ -e "$rule" ] || [ -e "$modload" ] || [ -e "$usbrule" ]; then
+    echo "Removing the input and USB rules (sudo)"; as_root rm -f "$rule" "$modload" "$usbrule"
   fi
   echo "Overspan removed. Settings are kept in ~/.config/overspan (delete it by hand if you like)."
   exit 0
@@ -102,6 +103,14 @@ if [ "$udev" -eq 1 ]; then
       as_root udevadm trigger --name-match=uinput || true
     else
       echo "  (no udevadm: on mdev/eudev-less systems add yourself to the input group instead)"
+    fi
+  fi
+  if [ ! -e "$usbrule" ]; then
+    echo "Allowing Android devices on a USB cable (writes $usbrule, needs sudo)"
+    "$bin" udev-rule | as_root tee "$usbrule" >/dev/null
+    if command -v udevadm >/dev/null 2>&1; then
+      as_root udevadm control --reload || true
+      as_root udevadm trigger --subsystem-match=usb --action=change || true
     fi
   fi
 fi

@@ -23,6 +23,8 @@ type Settings struct {
 	ShowCursor      bool      `json:"showCursor"`
 	AllowInput      bool      `json:"allowInput"`
 	KeepSeconds     int       `json:"keepSeconds"` // keep a virtual monitor after a drop
+	USB             bool      `json:"usb"`         // link Android devices over USB
+	USBSkip         []string  `json:"usbSkip"`     // phones (USB serial) left alone instead of switched to accessory mode
 	Trusted         []Trusted `json:"trusted"`
 }
 
@@ -48,6 +50,7 @@ func defaultSettings() Settings {
 		ShowCursor:      true,
 		AllowInput:      true,
 		KeepSeconds:     15,
+		USB:             true,
 	}
 }
 

@@ -25,6 +25,7 @@ type Viewer struct {
 	DeviceID string
 	Name     string
 	Addr     string
+	Link     string // network | usb
 	Agent    string
 	Mode     string
 	Since    time.Time
@@ -60,6 +61,7 @@ type ViewerDTO struct {
 	DeviceID string    `json:"deviceId"`
 	Name     string    `json:"name"`
 	Addr     string    `json:"addr"`
+	Link     string    `json:"link"`
 	Agent    string    `json:"agent"`
 	Mode     string    `json:"mode"`
 	State    string    `json:"state"`
@@ -81,7 +83,7 @@ func (v *Viewer) dto() ViewerDTO {
 		fps, kbps = 0, 0
 	}
 	return ViewerDTO{
-		ID: v.ID, DeviceID: v.DeviceID, Name: v.Name, Addr: v.Addr, Agent: v.Agent,
+		ID: v.ID, DeviceID: v.DeviceID, Name: v.Name, Addr: v.Addr, Link: v.Link, Agent: v.Agent,
 		Mode: v.Mode, State: v.state, Output: v.output, Width: v.pxW, Height: v.pxH,
 		Since: v.Since, FPS: fps, KBps: kbps, Frames: v.frames.Load(),
 	}
@@ -184,6 +186,10 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	st := s.settings
 	s.mu.Unlock()
+	link, from := "network", hostOnly(r.RemoteAddr)
+	if s.isUSB(r) {
+		link, from = "usb", "USB"
+	}
 	if !st.Enabled {
 		fail(conn, "disabled", "The server is paused and is not accepting viewers right now.")
 		return
@@ -192,7 +198,7 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 		code := "pin"
 		if h.PIN != "" {
 			code = "pin-wrong"
-			s.logf("warn", "Wrong PIN from %s", r.RemoteAddr)
+			s.logf("warn", "Wrong PIN from %s", from)
 		}
 		fail(conn, code, "This server asks for a PIN.")
 		return
@@ -207,7 +213,7 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 
 	v := &Viewer{
 		s: s, ID: randomHex(4), DeviceID: h.Device, Name: cleanName(h.Name, "Unnamed device"),
-		Addr: r.RemoteAddr, Agent: cleanName(r.UserAgent(), ""), Mode: mode, Since: time.Now(),
+		Addr: r.RemoteAddr, Link: link, Agent: cleanName(r.UserAgent(), ""), Mode: mode, Since: time.Now(),
 		conn: conn, decision: make(chan bool, 1), done: make(chan struct{}),
 		state: "waiting", credits: make(chan struct{}, 2),
 	}
@@ -232,7 +238,7 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.viewers[v.ID] = v
 	s.mu.Unlock()
-	s.logf("info", "%s connected from %s (%s mode)", v.Name, hostOnly(v.Addr), mode)
+	s.logf("info", "%s connected from %s (%s mode)", v.Name, from, mode)
 	go v.readLoop()
 	defer s.finish(v)
 

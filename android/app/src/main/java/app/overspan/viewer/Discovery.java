@@ -2,6 +2,11 @@ package app.overspan.viewer;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -12,10 +17,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Finds Overspan computers on the local network: broadcasts "OVERSPAN?" to
  * UDP 7941 on every interface and collects the JSON cards that come back.
+ * A computer on the USB cable is reached through a local port (the app's own
+ * USB link, or an adb tunnel on 7940), so that one is found by asking it.
  */
 final class Discovery {
     interface Listener { void onFound(Computer c); }
@@ -24,6 +32,7 @@ final class Discovery {
     private volatile boolean running;
     private DatagramSocket socket;
     private final List<String> direct = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean usbProbing = new AtomicBoolean();
 
     /**
      * Also probe this host directly. Saved computers are probed this way, which
@@ -62,6 +71,7 @@ final class Discovery {
                     for (InetAddress target : all) {
                         try { s.send(new DatagramPacket(probe, probe.length, target, PORT)); } catch (Exception ignored) { }
                     }
+                    probeUsb(l);
                     nextProbe = now + 2500;
                 }
                 try {
@@ -86,6 +96,31 @@ final class Discovery {
         }
     }
 
+    private void probeUsb(Listener l) {
+        if (!usbProbing.compareAndSet(false, true)) return;
+        Thread t = new Thread(() -> {
+            try {
+                // the app's own USB link when it is up, else an adb tunnel on 7940
+                UsbMux m = UsbMux.current;
+                int port = m != null && m.ready() ? m.port() : Computer.USB_PORT;
+                Computer c = new Computer(Computer.USB_HOST, port, "");
+                JSONObject j = fetchInfo(c);
+                if (j == null || !running) return;
+                c.name = j.optString("name", "");
+                c.enabled = j.optBoolean("enabled", true);
+                c.version = j.optString("version", "");
+                c.usb = true;
+                c.found = true;
+                c.seenAt = System.currentTimeMillis();
+                l.onFound(c);
+            } finally {
+                usbProbing.set(false);
+            }
+        }, "discovery-usb");
+        t.setDaemon(true);
+        t.start();
+    }
+
     private static List<InetAddress> targets() {
         List<InetAddress> out = new ArrayList<>();
         try {
@@ -98,5 +133,27 @@ final class Discovery {
             out.add(InetAddress.getByName("255.255.255.255"));
         } catch (Exception ignored) { }
         return out;
+    }
+
+    /** GET /api/info: null unless an Overspan server answers. */
+    static JSONObject fetchInfo(Computer c) {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL("http://" + c.host + ":" + c.port + "/api/info").openConnection();
+            h.setConnectTimeout(3000);
+            h.setReadTimeout(3000);
+            if (h.getResponseCode() != 200) return null;
+            try (InputStream in = h.getInputStream()) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n; (n = in.read(buf)) > 0 && bo.size() < 65536; ) bo.write(buf, 0, n);
+                JSONObject j = new JSONObject(bo.toString("UTF-8"));
+                return "Overspan".equals(j.optString("product")) ? j : null;
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (h != null) h.disconnect();
+        }
     }
 }

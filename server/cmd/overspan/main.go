@@ -33,7 +33,8 @@ Usage:
   overspan [serve] [--port 7940] [--backend auto|hyprland|sway|x11|wlroots] [--open]
   overspan doctor        check what works in this session
   overspan outputs       list monitors in the current layout
-  overspan install-udev  allow touch, mouse and keyboard input (asks for sudo)
+  overspan install-udev  allow touch, mouse and keyboard input and Android
+                         devices on a USB cable (asks for sudo)
   overspan version
 
 Then open http://localhost:7940/admin on this computer, and the address it
@@ -66,6 +67,8 @@ func main() {
 		}
 	case "install-udev":
 		installUdev()
+	case "udev-rule": // for packaging/install.sh
+		fmt.Print(server.UdevUSBRule())
 	case "version":
 		fmt.Println("overspan", server.Version)
 	case "help", "-h", "--help":
@@ -101,6 +104,9 @@ func serve(args []string) {
 	}
 	if err := srv.ServeDiscovery(); err != nil {
 		log.Printf("discovery off: %v", err)
+	}
+	if err := srv.ServeUSB(); err != nil {
+		log.Printf("USB connections off: %v", err)
 	}
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go hs.Serve(ln)
@@ -148,10 +154,11 @@ func doctor() {
 
 func installUdev() {
 	const path = "/etc/udev/rules.d/70-overspan-uinput.rules"
-	fmt.Println("Writing", path, "(needs sudo):")
-	fmt.Print(udevRule)
-	cmd := exec.Command("sudo", "sh", "-c", fmt.Sprintf("cat > %s && modprobe uinput && udevadm control --reload && udevadm trigger --name-match=uinput", path))
-	cmd.Stdin = strings.NewReader(udevRule)
+	usbRule := server.UdevUSBRule()
+	fmt.Println("Writing", path, "and", server.UdevUSBPath, "(needs sudo):")
+	fmt.Print(udevRule, usbRule)
+	cmd := exec.Command("sudo", "sh", "-c", `printf %s "$1" > "$2" && printf %s "$3" > "$4" && modprobe uinput && udevadm control --reload && udevadm trigger --name-match=uinput && udevadm trigger --subsystem-match=usb --action=change`,
+		"sh", udevRule, path, usbRule, server.UdevUSBPath)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "failed:", err)

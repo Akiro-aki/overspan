@@ -2,7 +2,14 @@ package app.overspan.viewer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Typeface;
+import android.hardware.usb.UsbAccessory;
+import android.hardware.usb.UsbManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -36,6 +43,10 @@ public final class MainActivity extends Activity {
     private View empty, scanning;
     private TextView scanStatus;
     private long scanStarted;
+    private boolean autoUsb; // Android opened us for the USB cable: show the connect sheet when it is up
+    private final BroadcastReceiver usbPermission = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { UsbAccess.check(MainActivity.this); }
+    };
 
     private final Runnable prune = new Runnable() {
         @Override public void run() {
@@ -59,11 +70,32 @@ public final class MainActivity extends Activity {
         scanStatus = findViewById(R.id.scan_status);
         findViewById(R.id.btn_add).setOnClickListener(v -> showAddDialog());
         findViewById(R.id.btn_refresh).setOnClickListener(v -> { found.clear(); restartScan(); });
+        handleUsbIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        handleUsbIntent(i);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void handleUsbIntent(Intent i) {
+        if (i == null || !UsbManager.ACTION_USB_ACCESSORY_ATTACHED.equals(i.getAction())) return;
+        UsbAccessory a = i.getParcelableExtra(UsbManager.EXTRA_ACCESSORY);
+        if (!UsbAccess.isOurs(a)) return;
+        UsbAccess.open(this, a);
+        autoUsb = true;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        IntentFilter f = new IntentFilter(UsbAccess.ACTION_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbPermission, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(usbPermission, f);
+        UsbAccess.check(this);
         restartScan();
     }
 
@@ -72,6 +104,7 @@ public final class MainActivity extends Activity {
         super.onPause();
         if (discovery != null) discovery.stop();
         ui.removeCallbacks(prune);
+        unregisterReceiver(usbPermission);
     }
 
     private void restartScan() {
@@ -83,6 +116,10 @@ public final class MainActivity extends Activity {
             Computer old = found.get(c.key());
             found.put(c.key(), c);
             if (old == null) render();
+            if (c.usb && autoUsb && !isFinishing()) {
+                autoUsb = false;
+                openConnect(c);
+            }
         }));
         ui.removeCallbacks(prune);
         prune.run();
@@ -91,6 +128,7 @@ public final class MainActivity extends Activity {
     private void render() {
         List<Computer> all = new ArrayList<>(found.values());
         List<Computer> saved = prefs.saved();
+        all.sort((a, b) -> Boolean.compare(b.usb, a.usb)); // the cable first
         for (Computer s : saved) {
             Computer f = found.get(s.key());
             if (f != null) f.saved = true;
@@ -104,12 +142,16 @@ public final class MainActivity extends Activity {
         for (Computer c : all) {
             View row = inf.inflate(R.layout.item_server, list, false);
             ((TextView) row.findViewById(R.id.name)).setText(c.title());
-            ((TextView) row.findViewById(R.id.addr)).setText(c.key());
+            String where = c.usb ? getString(R.string.usb_cable) : c.key();
+            TextView addr = row.findViewById(R.id.addr);
+            addr.setText(where);
+            if (c.usb) addr.setTypeface(Typeface.DEFAULT);
             TextView badge = row.findViewById(R.id.badge);
-            if (c.found && c.enabled) styleBadge(badge, R.string.status_ready, R.drawable.bg_badge_ok, R.color.ok);
+            if (c.usb && c.enabled) styleBadge(badge, R.string.status_usb, R.drawable.bg_badge_accent, R.color.accent);
+            else if (c.found && c.enabled) styleBadge(badge, R.string.status_ready, R.drawable.bg_badge_ok, R.color.ok);
             else if (c.found) styleBadge(badge, R.string.status_paused, R.drawable.bg_badge_warn, R.color.warn);
             else styleBadge(badge, R.string.status_saved, R.drawable.bg_badge_plain, R.color.text_muted);
-            row.setContentDescription(c.title() + ", " + c.key() + ", " + badge.getText());
+            row.setContentDescription(c.title() + ", " + where + ", " + badge.getText());
             row.setOnClickListener(v -> openConnect(c));
             list.addView(row);
         }
@@ -176,7 +218,7 @@ public final class MainActivity extends Activity {
             if (!dev.isEmpty()) prefs.setDeviceName(dev);
             String m = mode.getCheckedRadioButtonId() == R.id.c_mirror ? "mirror" : "extend";
             prefs.setMode(m);
-            prefs.save(c);
+            if (!c.usb) prefs.save(c); // a USB link shows up by itself while plugged in
             d.dismiss();
             Intent i = new Intent(this, DisplayActivity.class)
                     .putExtra("host", c.host).putExtra("port", c.port)
@@ -186,7 +228,7 @@ public final class MainActivity extends Activity {
         d.show();
 
         new Thread(() -> {
-            JSONObject info = fetchInfo(c);
+            JSONObject info = Discovery.fetchInfo(c);
             ui.post(() -> {
                 if (!d.isShowing()) return;
                 if (info == null) {
@@ -208,26 +250,5 @@ public final class MainActivity extends Activity {
                 connect.setEnabled(enabled);
             });
         }, "info").start();
-    }
-
-    static JSONObject fetchInfo(Computer c) {
-        HttpURLConnection h = null;
-        try {
-            h = (HttpURLConnection) new URL("http://" + c.host + ":" + c.port + "/api/info").openConnection();
-            h.setConnectTimeout(3000);
-            h.setReadTimeout(3000);
-            if (h.getResponseCode() != 200) return null;
-            try (InputStream in = h.getInputStream()) {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                for (int n; (n = in.read(buf)) > 0 && bo.size() < 65536; ) bo.write(buf, 0, n);
-                JSONObject j = new JSONObject(bo.toString("UTF-8"));
-                return "Overspan".equals(j.optString("product")) ? j : null;
-            }
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (h != null) h.disconnect();
-        }
     }
 }

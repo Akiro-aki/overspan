@@ -13,7 +13,7 @@ F11,input,Keyboard input (physical and on-screen),must,yes,yes,Physical keys use
 F12,input,Stylus with pressure and tilt,should,yes,yes,Virtual uinput tablet with pressure (4096 levels) tilt barrel button and eraser. Hover mapping verified live; pressure in a drawing app not checked by eye
 F13,server,Multiple viewers at once,must,yes,yes,Each viewer gets its own monitor and capture. Built for concurrency; not load-tested beyond sequential sessions
 F14,network,Wi-Fi and LAN,must,yes,yes,
-F15,network,USB connection,should,yes,partial,Works over USB tethering (it is just another network interface). No ADB port-forward helper
+F15,network,USB connection,should,yes,yes,Android without adb like spacedesk: the server switches the phone to USB accessory mode (AOA over usbfs in pure Go) and the app carries its connections over the cable. Also adb reverse for devices with USB debugging on and USB tethering. Not run on a real phone yet. Not for the Windows viewer (a PC cannot be a USB accessory)
 F16,network,Auto discovery of servers,should,yes,yes,Android app broadcasts on UDP 7941 and lists replies. The web viewer still joins by QR code or address (browsers cannot send UDP)
 F17,network,QR code to join,could,no,yes,Own encoder; every QR version decodes in zbarimg
 F18,network,Remote use outside the LAN,could,yes,partial,Works over a VPN such as Tailscale (interfaces are listed). No relay service

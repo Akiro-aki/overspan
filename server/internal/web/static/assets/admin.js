@@ -77,6 +77,7 @@ function render() {
 
   renderPending(waiting);
   renderJoin();
+  renderUSB();
   renderLayout();
   renderViewers();
   fillForms();
@@ -99,7 +100,7 @@ function renderPending(waiting) {
       h('div', { class: 'a-device-main' },
         h('p', { class: 'a-device-name', text: `${v.name} wants to connect` }),
         h('p', { class: 'a-device-meta' },
-          h('span', { text: v.agent }), h('span', { class: 'mono', text: hostOf(v.addr) }),
+          h('span', { text: v.agent }), h('span', { class: v.link === 'usb' ? null : 'mono', text: whereFrom(v) }),
           h('span', { text: v.mode === 'extend' ? 'as an extra monitor' : 'to show the same picture' }))),
       h('div', { class: 'a-actions' },
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => act(v, 'approve', true) }, 'Accept and remember'),
@@ -115,6 +116,50 @@ async function act(v, action, remember) {
 }
 
 const hostOf = (addr) => addr.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+const whereFrom = (v) => (v.link === 'usb' ? 'USB cable' : hostOf(v.addr));
+
+const USB_BADGE = {
+  skipped: ['Left alone', ''], noaccess: ['No access', 'warn'], switching: ['Switching', 'accent'], waiting: ['Open the app', 'warn'],
+  ready: ['Linked', 'ok'], unauthorized: ['Allow on device', 'warn'], offline: ['Offline', 'warn'], failed: ['Failed', 'fail'],
+};
+function renderUSB() {
+  const u = state.usb;
+  const box = $('#usb');
+  const key = JSON.stringify(u);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const ready = u.devices.filter((d) => d.state === 'ready').length;
+  $('#usb-sub').textContent = !u.on ? 'Off' : ready ? `${ready} linked` : '';
+  if (!u.on) {
+    box.replaceChildren(h('p', { class: 'empty' }, 'USB connections are off. Turn them on under ', h('a', { href: '#/security', text: 'Security' }), '.'));
+    return;
+  }
+  if (!u.devices.length) {
+    box.replaceChildren(h('div', { class: 'empty' }, h('strong', { text: 'No Android device plugged in' }),
+      h('span', { text: 'Plugged in and not listed? Run overspan doctor on this computer.' })));
+    return;
+  }
+  const usbAct = async (d, action) => {
+    try {
+      await api('POST', `/api/usb/${encodeURIComponent(d.id)}/${action}`);
+      toast(action === 'connect' ? `Linking ${d.model} over USB` : `Leaving ${d.model} alone: it stays free for file transfer`);
+    } catch (e) { toast(e.message); }
+  };
+  box.replaceChildren(h('ul', { class: 'list' }, ...u.devices.map((d) => {
+    const [label, kind] = USB_BADGE[d.state] || [d.state, ''];
+    const via = d.via === 'adb' ? 'Through adb (USB debugging)' : 'Overspan app';
+    const text = d.detail || (d.state === 'ready' ? (d.via === 'adb' ? 'Ready: open the Overspan app, or localhost:7940 in its browser.' : 'Ready: connect from the Overspan app.') : '');
+    return h('li', {},
+      h('div', { class: 'grow' },
+        h('p', { class: 'a-device-name', text: d.model }),
+        h('p', { class: 'small muted', text: text ? `${via}. ${text}` : via })),
+      h('span', { class: 'badge' + (kind ? ' badge-' + kind : ''), text: label }),
+      d.via === 'app' && (d.state === 'skipped' || d.state === 'failed')
+        ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => usbAct(d, 'connect') }, 'Connect') : null,
+      d.via === 'app' && ['switching', 'waiting', 'ready'].includes(d.state) && !d.id.startsWith('app-test-')
+        ? h('button', { class: 'btn btn-ghost', type: 'button', title: 'Do not switch it to USB mode, so it stays free for file transfer', onclick: () => usbAct(d, 'skip') }, 'Leave alone') : null);
+  })));
+}
 
 function renderJoin() {
   const qr = $('#qr');
@@ -213,7 +258,7 @@ function renderViewers() {
     const mode = v.mode === 'extend' ? 'Extra monitor' : 'Same picture';
     const size = v.width ? ` · ${v.output} ${v.width}×${v.height}` : '';
     const st = v.state === 'starting' ? ' · setting up' : ` · ${since(v.since)}`;
-    $('[data-f=meta]', row).textContent = `${v.agent} · ${hostOf(v.addr)} · ${mode}${size}${st}`;
+    $('[data-f=meta]', row).textContent = `${v.agent} · ${whereFrom(v)} · ${mode}${size}${st}`;
     $('[data-f=stats]', row).textContent = v.state === 'live' ? `${v.fps.toFixed(0)} fps · ${v.kbps} KB/s` : '';
   }
   for (const row of $$('[data-id]', box)) if (!seen.has(row.dataset.id)) row.remove();

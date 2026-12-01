@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Drives the Overspan Android app in an emulator against a server on this
 machine (the emulator reaches the host at 10.0.2.2), through the real UI.
+adb sees the emulator like a phone on a USB cable, so the USB link (adb
+reverse) is tested against it too.
 
     python3 tests/android_e2e.py <adminKey> [outdir]
 
@@ -32,8 +34,10 @@ def adb(*args, binary=False):
     return r.stdout if binary else r.stdout.decode(errors="replace")
 
 
-def api(method, path):
-    req = urllib.request.Request("http://localhost:7940" + path, method=method, headers={"X-Overspan-Key": KEY})
+def api(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request("http://localhost:7940" + path, data=data, method=method,
+                                 headers={"X-Overspan-Key": KEY, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as r:
         return json.loads(r.read() or b"null")
 
@@ -92,6 +96,27 @@ def hypr_monitor(name):
     return next((m for m in ms if m["name"] == name), None)
 
 
+def set_usb(on):
+    st = api("GET", "/api/state")["settings"]
+    st["usb"] = on
+    api("POST", "/api/settings", st)
+
+
+def wait(cond, timeout=8):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = cond()
+        if v:
+            return v
+        time.sleep(0.5)
+    return None
+
+
+def reverse_list():
+    return adb("reverse", "--list")
+
+
+set_usb(False)  # the first screens show the network flow only
 adb("shell", "pm", "clear", PKG)
 # Android shows a one-time "Viewing full screen" notice over immersive apps; a
 # person taps "Got it" once. Acknowledge it up front so it cannot steal focus.
@@ -175,6 +200,40 @@ time.sleep(1.5)
 saved = find(text="Saved", timeout=4)
 ok(saved is not None or find(text="Ready", timeout=2) is not None, "the computer is now listed (saved)")
 shot("C01-computers-saved")
+
+# USB: the server links every device adb sees, the emulator included
+set_usb(True)
+dev = wait(lambda: next((d for d in api("GET", "/api/state")["usb"]["devices"] if d["state"] == "ready"), None))
+ok(dev is not None, f"USB: the server linked the emulator over adb ({dev and dev['model']})")
+m = re.search(r"tcp:7940 tcp:(\d+)", reverse_list())
+ok(m is not None, "USB: adb reverse maps the device's port 7940 to the server")
+if m:
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{m.group(1)}/admin", timeout=3)
+        ok(False, "USB: the tunnel must not serve the dashboard")
+    except urllib.error.HTTPError as e:
+        ok(e.code == 404, f"USB: the tunnel does not serve the dashboard ({e.code})")
+row = find(text="Connected by USB cable", timeout=12)
+ok(row is not None, "USB: the app lists the computer as connected by USB cable")
+shot("C01-computers-usb")
+if row is not None:
+    tap(row)
+    ok(find(text="Ready", timeout=8) is not None, "USB: connect sheet reads the computer's status")
+    tap(find(text="Same picture"))
+    tap(find(text="Connect"))
+    usbv = wait(lambda: next((x for x in api("GET", "/api/state")["viewers"]
+                              if x["link"] == "usb" and x["state"] == "live" and x["frames"] > 0), None), 20)
+    ok(usbv is not None, "USB: the remembered device streams over the cable without asking again")
+    if usbv:
+        api("POST", f"/api/viewers/{usbv['id']}/disconnect")
+    for _ in range(4):
+        if find(text="Computers", timeout=3) is not None:
+            break
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+set_usb(False)
+ok(wait(lambda: "tcp:7940" not in reverse_list()), "USB: turning USB off removes the tunnel")
+set_usb(True)
+ok(wait(lambda: "tcp:7940" in reverse_list()), "USB: turning it back on links the device again")
 
 for t in api("GET", "/api/state")["settings"]["trusted"]:
     api("POST", f"/api/trusted/{t['deviceId']}/forget")

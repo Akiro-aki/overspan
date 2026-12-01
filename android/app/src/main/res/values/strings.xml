@@ -5,13 +5,15 @@
     <string name="computers">Computers</string>
     <string name="searching">Looking for computers on this network…</string>
     <string name="none_found_title">No computers found yet</string>
-    <string name="none_found_text">Start Overspan on your computer and keep both devices on the same Wi-Fi. You can also type the address shown on its dashboard.</string>
+    <string name="none_found_text">Start Overspan on your computer and keep both devices on the same Wi-Fi, or plug this device in with a USB cable. You can also type the address shown on its dashboard.</string>
     <string name="add_address">Add by address</string>
     <string name="saved">Saved</string>
     <string name="found">On this network</string>
     <string name="status_ready">Ready</string>
     <string name="status_paused">Paused</string>
     <string name="status_saved">Saved</string>
+    <string name="status_usb">USB</string>
+    <string name="usb_cable">Connected by USB cable</string>
     <string name="address_title">Add a computer</string>
     <string name="address_label">Address shown on the computer</string>
     <string name="address_hint">192.168.1.20:7940</string>
@@ -42,6 +44,7 @@
     <string name="st_pin_text">This computer asks for a PIN before it shows its screen.</string>
     <string name="st_pin_wrong">That PIN did not match. Try again.</string>
     <string name="st_lost">Connection lost</string>
+    <string name="st_lost_text_usb">The link to the computer dropped. Check the USB cable and that Overspan is still running there.</string>
     <string name="st_lost_text">The link to the computer dropped. Make sure both devices are on the same network.</string>
     <string name="st_reconnecting">Connection lost. Reconnecting…</string>
     <string name="st_denied">Connection declined</string>

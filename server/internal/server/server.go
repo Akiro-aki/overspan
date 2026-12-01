@@ -21,7 +21,7 @@ import (
 	"overspan/internal/vdisplay"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Server holds all shared state.
 type Server struct {
@@ -43,6 +43,7 @@ type Server struct {
 	layout   []vdisplay.Output
 	layoutAt time.Time
 	closing  bool
+	usb      *usbLink
 	sessions sync.WaitGroup // one per viewer connection, so Close can wait for cleanup
 }
 
@@ -115,6 +116,7 @@ func (s *Server) Close() {
 	case <-time.After(15 * time.Second):
 		log.Printf("[warn] some sessions did not finish; check for leftover OVERSPAN monitors")
 	}
+	s.closeUSB()
 	if s.inj != nil {
 		s.inj.Close()
 	}
@@ -169,12 +171,15 @@ func (s *Server) Layout(force bool) []vdisplay.Output {
 	return outs
 }
 
-// Handler builds the HTTP routes.
-func (s *Server) Handler() http.Handler {
+// ViewerHandler serves the viewer and nothing else. USB tunnels use it.
+func (s *Server) ViewerHandler() http.Handler {
 	mux := http.NewServeMux()
-	static := http.FileServer(http.FS(s.Web))
+	s.viewerRoutes(mux)
+	return securityHeaders(mux)
+}
 
-	// LAN-facing: the viewer
+func (s *Server) viewerRoutes(mux *http.ServeMux) {
+	static := http.FileServer(http.FS(s.Web))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		serveFile(w, r, s.Web, "viewer.html")
 	})
@@ -185,6 +190,12 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/info", s.handleInfo)
 	mux.HandleFunc("GET /ws", s.handleViewer)
+}
+
+// Handler builds the HTTP routes.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	s.viewerRoutes(mux) // LAN-facing
 
 	// localhost-only: the dashboard
 	mux.HandleFunc("GET /admin", s.adminOnly(false, func(w http.ResponseWriter, r *http.Request) {
@@ -203,6 +214,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/settings", s.adminOnly(true, s.handleSettings))
 	mux.HandleFunc("POST /api/viewers/{id}/{action}", s.adminOnly(true, s.handleViewerAction))
 	mux.HandleFunc("POST /api/trusted/{device}/forget", s.adminOnly(true, s.handleForget))
+	mux.HandleFunc("POST /api/usb/{id}/{action}", s.adminOnly(true, s.handleUSBAction))
 	mux.HandleFunc("GET /api/doctor", s.adminOnly(true, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Doctor())
 	}))
@@ -328,6 +340,7 @@ type stateDTO struct {
 	CanExtend bool              `json:"canExtend"`
 	Input     string            `json:"input"`
 	Outputs   []vdisplay.Output `json:"outputs"`
+	USB       USBState          `json:"usb"`
 	Logs      []LogLine         `json:"logs"`
 	Version   string            `json:"version"`
 }
@@ -346,7 +359,7 @@ func (s *Server) state() stateDTO {
 	st := stateDTO{
 		Settings: s.settings, Addresses: addrs, QR: qrSVG, Backend: s.backend.Name(),
 		Note: s.note, CanExtend: s.backend.CanCreate(), Outputs: outs, Version: Version,
-		Logs: append([]LogLine(nil), s.logs...),
+		Logs: append([]LogLine(nil), s.logs...), USB: s.usbState(),
 	}
 	st.Input = "ok"
 	if s.injErr != nil {
@@ -412,15 +425,15 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	next := s.settings
 	s.mu.Unlock()
-	trusted := next.Trusted
+	trusted, usbSkip := next.Trusted, next.USBSkip
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&next); err != nil {
 		http.Error(w, "bad settings: "+err.Error(), 400)
 		return
 	}
-	next.Trusted = trusted // only changed through approve / forget
+	next.Trusted, next.USBSkip = trusted, usbSkip // only changed through their own actions
 	next.sanitize()
 	s.mu.Lock()
-	was := s.settings.Enabled
+	was, wasUSB := s.settings.Enabled, s.settings.USB
 	s.settings = next
 	err := saveSettings(s.cfgPath, next)
 	viewers := s.viewerList()
@@ -435,6 +448,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		s.logf("info", "Server paused: new viewers are refused")
 	} else if !was && next.Enabled {
 		s.logf("info", "Server is accepting viewers again")
+	}
+	if wasUSB && !next.USB {
+		for _, v := range viewers {
+			if v.Link == "usb" {
+				v.stop("USB connections were turned off on the computer.")
+			}
+		}
+		s.logf("info", "USB connections turned off")
+	} else if !wasUSB && next.USB {
+		s.logf("info", "USB connections turned on")
 	}
 	for _, v := range viewers {
 		v.applySettings(next)

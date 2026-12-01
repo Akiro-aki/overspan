@@ -8,6 +8,7 @@ final class Computer {
     boolean enabled = true;
     boolean found;
     boolean saved;
+    boolean usb; // reached through the USB cable (adb reverse)
     String version = "";
     long seenAt;
 
@@ -17,7 +18,13 @@ final class Computer {
         this.name = name;
     }
 
+    /** Where a computer linked over USB answers: the computer tunnels this port to itself. */
+    static final String USB_HOST = "127.0.0.1";
+    static final int USB_PORT = 7940;
+
     String key() { return host + ":" + port; }
+
+    static boolean isUsbHost(String host) { return USB_HOST.equals(host) || "localhost".equals(host); }
 
     String title() { return name == null || name.isEmpty() ? host : name; }
 

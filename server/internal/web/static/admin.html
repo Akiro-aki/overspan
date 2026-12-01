@@ -67,6 +67,12 @@
         </article>
       </div>
 
+      <article class="card" aria-labelledby="h-usb">
+        <div class="card-head"><h2 id="h-usb">Over a USB cable</h2><span id="usb-sub" class="card-sub"></span></div>
+        <p class="small muted">Android: install the Overspan app on the device and plug it in, then let the app use the USB device when it asks. No USB debugging needed. A linked device cannot transfer files: choose <strong>Leave alone</strong> to keep one free for that.</p>
+        <div id="usb" aria-live="polite"><span class="skeleton"></span></div>
+      </article>
+
       <article class="card" aria-labelledby="h-viewers">
         <div class="card-head"><h2 id="h-viewers">Connected devices</h2><span id="viewer-count" class="card-sub"></span></div>
         <div id="viewers"><span class="skeleton"></span><span class="skeleton"></span></div>
@@ -155,12 +161,16 @@
           <div class="setting-text"><label for="allowInput">Allow touch, mouse and keyboard from devices</label><p>Off makes every device view-only.</p></div>
           <div class="setting-control"><span class="switch"><input id="allowInput" name="allowInput" type="checkbox"><span class="track"></span></span></div>
         </div>
+        <div class="setting">
+          <div class="setting-text"><label for="usbSetting">Connect Android devices over USB</label><p>Android devices with the Overspan app, and any with USB debugging on. They still need accepting.</p></div>
+          <div class="setting-control"><span class="switch"><input id="usbSetting" name="usb" type="checkbox"><span class="track"></span></span></div>
+        </div>
       </form>
       <article class="card" aria-labelledby="h-trusted">
         <div class="card-head"><h2 id="h-trusted">Remembered devices</h2></div>
         <div id="trusted"></div>
       </article>
-      <p class="small muted">The dashboard only opens on this computer. Devices on your network can reach the viewer page and nothing else.</p>
+      <p class="small muted">The dashboard only opens on this computer. Devices on your network or USB cable can reach the viewer page and nothing else.</p>
     </section>
 
     <!-- S04 system -->

@@ -1,10 +1,12 @@
 package server
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
+	"overspan/internal/aoa"
 	"overspan/internal/vdisplay"
 	"overspan/internal/wl"
 )
@@ -74,6 +76,13 @@ func RunDoctor(b vdisplay.Backend, note string, injErr error) []Check {
 		cs = append(cs, Check{Name: "Touch, mouse and keyboard", Status: "ok", Detail: "/dev/uinput is writable"})
 	}
 
+	cs = append(cs, usbCheck())
+	if _, err := exec.LookPath("adb"); err != nil {
+		cs = append(cs, Check{Name: "USB through adb", Status: "ok", Detail: "optional, not installed: only needed to open the viewer in a phone's browser over USB"})
+	} else {
+		cs = append(cs, Check{Name: "USB through adb", Status: "ok", Detail: "adb found: devices with USB debugging on can also use their browser over the cable"})
+	}
+
 	if fw := firewallHint(); fw != "" {
 		cs = append(cs, Check{Name: "Firewall", Status: "warn", Detail: "a firewall is active and may block viewers", Fix: fw})
 	} else {
@@ -97,4 +106,49 @@ func firewallHint() string {
 		return "sudo ufw allow 7940/tcp && sudo ufw allow 7941/udp   (7941/udp lets the Android app find this computer)"
 	}
 	return ""
+}
+
+// UdevUSBPath is where `overspan install-udev` puts UdevUSBRule.
+const UdevUSBPath = "/etc/udev/rules.d/70-overspan-usb.rules"
+
+// UdevUSBRule lets the logged-in user open Android devices, so Overspan can
+// switch them into USB accessory mode and use them as screens. It matches
+// known makers and the interfaces phones expose (MTP, PTP, adb, tethering);
+// phones in accessory mode use Google's vendor ID, which is in the list.
+func UdevUSBRule() string {
+	ids := make([]string, len(aoa.AndroidVendors))
+	for i, v := range aoa.AndroidVendors {
+		ids[i] = fmt.Sprintf("%04x", v)
+	}
+	return "# Overspan: let the logged-in user use Android devices as screens over USB\n" +
+		`SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="` + strings.Join(ids, "|") + `", TAG+="uaccess"` + "\n" +
+		`SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:060101:*|*:ffff00:*|*:ff4201:*|*:e00103:*", TAG+="uaccess"` + "\n"
+}
+
+// usbCheck reports whether phones on a cable can be used without adb.
+func usbCheck() Check {
+	const name = "USB cable (Android)"
+	plugged, blocked := 0, ""
+	for _, in := range aoa.Scan(aoa.SysfsRoot) {
+		if !in.IsAccessory() && !in.LooksLikeAndroid() {
+			continue
+		}
+		plugged++
+		if !in.Writable() && blocked == "" {
+			blocked = in.Model()
+		}
+	}
+	_, ruleErr := os.Stat(UdevUSBPath)
+	switch {
+	case blocked != "":
+		return Check{Name: name, Status: "warn", Detail: blocked + " is plugged in, but Overspan may not use it",
+			Fix: "Run: overspan install-udev   (then plug the device in again)"}
+	case plugged > 0:
+		return Check{Name: name, Status: "ok", Detail: "Overspan can use the Android device on the cable: open the Overspan app on it"}
+	case ruleErr == nil:
+		return Check{Name: name, Status: "ok", Detail: "plug in an Android device that has the Overspan app"}
+	default:
+		return Check{Name: name, Status: "warn", Detail: "Overspan is not allowed to use Android devices on a cable yet",
+			Fix: "Run: overspan install-udev   (once; also allows touch, mouse and keyboard)"}
+	}
 }
