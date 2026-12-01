@@ -35,7 +35,7 @@ public final class NetCheck {
         WsClient ws = new WsClient();
         CountDownLatch ready = new CountDownLatch(1), frame = new CountDownLatch(1), waiting = new CountDownLatch(1), asleep = new CountDownLatch(1);
         StringBuilder log = new StringBuilder();
-        ws.connect("127.0.0.1", 7940, "Overspan-Android/0.2.0 (Android 15; JVM test)", new WsClient.Listener() {
+        ws.connect("127.0.0.1", 7940, "Overspan-Android/0.2.1 (Android 15; JVM test)", new WsClient.Listener() {
             public void onOpen() {
                 ws.send("{\"t\":\"hello\",\"device\":\"jvmtest0123456789\",\"name\":\"JVM check\",\"mode\":\"" + mode + "\",\"width\":1280,\"height\":800,\"scale\":1}");
             }
