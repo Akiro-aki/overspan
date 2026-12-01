@@ -308,7 +308,10 @@ public final class DisplayActivity extends Activity implements WsClient.Listener
             showStatus(getString(title), e.optString("text"), false, true, false, null);
             return;
         }
-        if (wasLive && retries < 6) {
+        // Over the USB cable the link outlives a restart of Overspan on the computer
+        // (stopping it can take several seconds): keep trying while the cable is linked.
+        boolean cableUp = Computer.isUsbHost(host) && UsbAccess.linked();
+        if (wasLive && (retries < 6 || cableUp)) {
             retries++;
             banner.setText(R.string.st_reconnecting);
             banner.setVisibility(View.VISIBLE);

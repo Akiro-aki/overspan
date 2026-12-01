@@ -62,9 +62,23 @@ final class UsbMux {
         } catch (IOException e) { // taken, say by an adb tunnel on 7940
             server = new ServerSocket(0, 50, lo);
         }
-        send(HELLO, 0, HELLO_TEXT.getBytes(StandardCharsets.US_ASCII), 0, HELLO_TEXT.length());
+        sayHello();
         thread("usb-read", this::readLoop);
         thread("usb-accept", this::acceptLoop);
+        // Repeat hello until the computer answers: one sent while Overspan was
+        // restarting there is lost, and the new run waits to hear from us.
+        thread("usb-hello", () -> {
+            while (!closed && !ready) {
+                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+                if (!closed && !ready) {
+                    try { sayHello(); } catch (IOException e) { close(); return; }
+                }
+            }
+        });
+    }
+
+    private void sayHello() throws IOException {
+        send(HELLO, 0, HELLO_TEXT.getBytes(StandardCharsets.US_ASCII), 0, HELLO_TEXT.length());
     }
 
     /** True once the computer answered hello. */
@@ -164,11 +178,21 @@ final class UsbMux {
                 if (len > MAX_PAYLOAD) throw new IOException("frame too long");
                 r.readFully(payload, len);
                 switch (type) {
-                    case HELLO:
-                        if (!HELLO_TEXT.equals(new String(payload, 0, len, StandardCharsets.US_ASCII))) throw new IOException("other protocol version");
+                    case HELLO: {
+                        String h = new String(payload, 0, len, StandardCharsets.US_ASCII);
+                        if (h.equals(HELLO_TEXT + "?")) {
+                            // Overspan restarted on the computer while we stayed linked: our
+                            // connections died with it. Drop them and introduce ourselves again.
+                            ready = false;
+                            for (Integer sid : streams.keySet()) closeQuietly(streams.remove(sid));
+                            sayHello();
+                            break;
+                        }
+                        if (!HELLO_TEXT.equals(h)) throw new IOException("other protocol version");
                         ready = true;
                         if (listener != null) listener.onChange(this);
                         break;
+                    }
                     case DATA: {
                         Socket s = streams.get(id);
                         if (s == null) break;

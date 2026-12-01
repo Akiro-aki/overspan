@@ -53,6 +53,7 @@ type Viewer struct {
 	statKBps atomic.Int64
 	lastAt   atomic.Int64 // unix nano of last frame
 	asleep   atomic.Bool  // viewer was told the screen is asleep
+	detached int          // keepDisplay ticks the monitor has been cut off from the others
 }
 
 // ViewerDTO is the dashboard's view of a viewer.
@@ -440,7 +441,8 @@ func (v *Viewer) attachDisplay(asked string) error {
 }
 
 // keepDisplay re-applies our mode if a config reload or a monitor daemon
-// resets it, and keeps the link alive with pings.
+// resets it, keeps the monitor beside the others, and keeps the link alive
+// with pings.
 func (v *Viewer) keepDisplay() {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
@@ -455,12 +457,64 @@ func (v *Viewer) keepDisplay() {
 		own, out, spec := v.ownDisplay, v.output, v.spec
 		v.mu.Unlock()
 		if own {
+			spec = v.place(out, spec)
 			if err := v.s.backend.Enforce(out, spec); err != nil {
 				v.s.logf("warn", "%s: %v", out, err)
 			}
 		}
 		v.s.Layout(true)
 	}
+}
+
+// place decides where this viewer's monitor belongs. A monitor the person
+// moved stays where they put it, as long as it still borders another screen.
+// One that ends up cut off (another screen was turned off or moved away, or
+// it was dropped on top of one) goes back beside the others, so the pointer
+// can always reach it. Called from keepDisplay only.
+func (v *Viewer) place(name string, spec vdisplay.Spec) vdisplay.Spec {
+	outs, err := v.s.backend.Outputs()
+	if err != nil {
+		return spec
+	}
+	var self *vdisplay.Output
+	var others []vdisplay.Output
+	for i := range outs {
+		if outs[i].Name == name {
+			self = &outs[i]
+		} else {
+			others = append(others, outs[i])
+		}
+	}
+	if self == nil || len(others) == 0 {
+		return spec
+	}
+	lw, lh := vdisplay.LogicalSize(spec.Width, spec.Height, spec.Scale)
+	var px, py int
+	fmt.Sscanf(spec.Place, "%d,%d", &px, &py)
+	reset := self.PxW != spec.Width || self.PxH != spec.Height // a config reload put it back to defaults
+	switch {
+	case !reset && vdisplay.Attached(self.X, self.Y, lw, lh, others):
+		v.detached = 0
+		spec.Place = fmt.Sprintf("%d,%d", self.X, self.Y) // wherever the person put it
+	case vdisplay.Attached(px, py, lw, lh, others):
+		v.detached = 0 // where it was is still good: Enforce puts it back there
+	default:
+		// Cut off. Give a desktop that is rearranging itself a moment first.
+		if v.detached++; v.detached < 2 {
+			return spec
+		}
+		v.detached = 0
+		v.s.mu.Lock()
+		side := v.s.settings.Placement
+		v.s.mu.Unlock()
+		x, y := vdisplay.Place(others, lw, lh, side)
+		spec.Place = fmt.Sprintf("%d,%d", x, y)
+		v.s.logf("info", "Moved %s back beside your other monitors", name)
+	}
+	v.mu.Lock()
+	v.spec.Place = spec.Place
+	v.mu.Unlock()
+	return spec
 }
 
 func (s *Server) finish(v *Viewer) {

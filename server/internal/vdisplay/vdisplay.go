@@ -186,3 +186,22 @@ func (u *Unsupported) Outputs() ([]Output, error)          { return nil, nil }
 func (u *Unsupported) Create(string, Spec) (string, error) { return "", ErrUnsupported }
 func (u *Unsupported) Remove(string) error                 { return nil }
 func (u *Unsupported) Enforce(string, Spec) error          { return nil }
+
+// Attached reports whether a w×h monitor at x,y shares part of an edge with
+// another output, so the pointer can cross onto it, and overlaps none. A
+// couple of units of slack absorb rounding from fractional scales.
+func Attached(x, y, w, h int, others []Output) bool {
+	const slack = 2
+	touch := false
+	for _, o := range others {
+		ox := min(x+w, o.X+o.W) - max(x, o.X) // overlap along x; negative is a gap
+		oy := min(y+h, o.Y+o.H) - max(y, o.Y)
+		if ox > slack && oy > slack {
+			return false
+		}
+		if (ox >= -slack && oy > slack) || (oy >= -slack && ox > slack) {
+			touch = true
+		}
+	}
+	return touch
+}

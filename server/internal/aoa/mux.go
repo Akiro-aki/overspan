@@ -19,7 +19,7 @@ import (
 // Frame: type (1 byte), stream id (4 bytes, big endian), payload length
 // (2 bytes, big endian), payload. The app's UsbMux.java speaks the same.
 const (
-	FrameHello = 1 // payload "OVERSPAN/1"; the phone sends it first, the computer answers
+	FrameHello = 1 // payload "OVERSPAN/1"; the phone sends it first, the computer answers. "OVERSPAN/1?" from the computer asks the phone to start over
 	FrameOpen  = 2 // phone → computer: a new stream
 	FrameData  = 3
 	FrameClose = 4 // either way: the stream is finished
@@ -27,6 +27,7 @@ const (
 
 	MaxPayload = 16000
 	Hello      = "OVERSPAN/1"
+	HelloAgain = Hello + "?"
 	headerLen  = 7
 )
 
@@ -39,11 +40,27 @@ func Serve(t io.ReadWriteCloser, dial func() (net.Conn, error), ready func()) er
 	defer l.closeAll()
 	br := bufio.NewReaderSize(t, 2*maxTransfer)
 
-	typ, _, p, err := readFrame(br)
+	typ, id, p, err := readFrame(br)
+	// A phone still linked to an earlier run of this server (it stays in
+	// accessory mode across restarts) carries on mid-conversation: ask it to
+	// start over, and refuse the streams it opens until it does.
+	for asked := false; err == nil && typ != FrameHello; typ, id, p, err = readFrame(br) {
+		if typ == FrameOpen {
+			if err = l.send(FrameClose, id, nil); err != nil {
+				return err
+			}
+		}
+		if !asked {
+			if err = l.send(FrameHello, 0, []byte(HelloAgain)); err != nil {
+				return err
+			}
+			asked = true
+		}
+	}
 	if err != nil {
 		return err
 	}
-	if typ != FrameHello || !strings.HasPrefix(string(p), "OVERSPAN/") {
+	if !strings.HasPrefix(string(p), "OVERSPAN/") {
 		return errors.New("the phone did not say hello: is this the Overspan app?")
 	}
 	if string(p) != Hello {
@@ -111,7 +128,14 @@ func Serve(t io.ReadWriteCloser, dial func() (net.Conn, error), ready func()) er
 			if c := l.take(id); c != nil {
 				c.Close()
 			}
-		case FrameHello, FramePing:
+		case FrameHello:
+			// The app started over (it was restarted or reinstalled while the
+			// phone stayed in accessory mode): its old streams are gone.
+			l.closeAll()
+			if err := l.send(FrameHello, 0, []byte(Hello)); err != nil {
+				return err
+			}
+		case FramePing:
 		default:
 			return fmt.Errorf("unknown frame type %d", typ)
 		}

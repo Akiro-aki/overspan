@@ -21,7 +21,7 @@
 | D02 | 2026-11-22 | done | none | A server shutdown sent the same `closed` code as a dashboard kick, so no viewer could reconnect after a restart. Added a `shutdown` code; all three viewers retry on it |
 | D03 | 2026-11-22 | partial | pen and the Windows key not run on real Windows (Wine has neither); no clipboard | The toolbar only stayed up while the mouse moved; now it also stays while the pointer rests on it |
 | D04 | 2026-11-22 | done | none | none |
-| F15 | 2026-12-01 | done | Windows viewer over USB (a PC cannot be a USB accessory); the accessory path has not run on a real phone | First built on adb reverse, then on Android Open Accessory so no adb or USB debugging is needed. Tunnelled traffic arrives from 127.0.0.1, which the dashboard trusts, so USB links end on a separate loopback listener that serves only the viewer. Every USB transfer must end with a short packet or the far side waits: writes whose length is a multiple of 64 go out one byte short. Every phone switches by itself, as in spacedesk (the user chose this over switching only phones linked once); **Leave alone** keeps a phone free for file transfer |
+| F15 | 2026-12-01 | done | Windows viewer over USB (a PC cannot be a USB accessory) | First built on adb reverse, then on Android Open Accessory so no adb or USB debugging is needed. Tunnelled traffic arrives from 127.0.0.1, which the dashboard trusts, so USB links end on a separate loopback listener that serves only the viewer. Every USB transfer must end with a short packet or the far side waits: writes whose length is a multiple of 64 go out one byte short. Every phone switches by itself, as in spacedesk (the user chose this over switching only phones linked once); **Leave alone** keeps a phone free for file transfer |
 | W01 | n/a | not started | whole page | n/a |
 | W02 | n/a | not started | whole page | n/a |
 
@@ -40,8 +40,11 @@ Notes
 - USB: `tests/usb-link.sh` runs the app's UsbMux, Discovery and WsClient on a
   desktop JVM against a server that treats a TCP connection as a phone in
   accessory mode (14 checks: hello, discovery, no dashboard over the cable,
-  approval, frames, unplug). The usbfs layer and the Android accessory glue
-  need a real phone: no phone was available, so they are untested.
+  approval, frames, unplug). On 2026-12-01 the whole path ran on a Samsung
+  Galaxy Tab A (SM-T585, Android 13) with adb hidden from the server: it
+  switched to 18d1:2d01, Android offered the app, the link came up, and a
+  1920x1200 extra monitor streamed at up to 29 fps with taps landing where
+  touched.
 - Windows: `make windows-e2e` drives the real exe under Wine with the null
   display driver, through `windows/tools/winprobe` (26 checks: add by
   address, validation, status, approval, full-screen size, pointer mapping,

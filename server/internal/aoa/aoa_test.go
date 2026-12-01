@@ -202,6 +202,15 @@ func TestMuxCarriesStreams(t *testing.T) {
 		t.Errorf("streams carried %q", got)
 	}
 
+	// the app restarts mid-session and says hello again: answered, old streams dropped
+	go func() {
+		p.send(FrameOpen, 9, nil)
+		p.send(FrameHello, 0, []byte(Hello))
+	}()
+	if typ, _, b := p.recv(t); typ != FrameHello || string(b) != Hello {
+		t.Fatalf("a second hello was answered with %d %q", typ, b)
+	}
+
 	phoneEnd.Close()
 	select {
 	case <-done:
@@ -210,18 +219,43 @@ func TestMuxCarriesStreams(t *testing.T) {
 	}
 }
 
+// A phone still linked to an earlier run of the server sends streams
+// straight away: the server refuses them and asks it to say hello again.
+func TestMuxAsksALeftoverLinkToStartOver(t *testing.T) {
+	computer, phoneEnd := net.Pipe()
+	ready := make(chan struct{})
+	go Serve(computer, func() (net.Conn, error) { return nil, io.EOF }, func() { close(ready) })
+	p := &fakePhone{c: phoneEnd, br: bufio.NewReader(phoneEnd)}
+	go p.send(FrameOpen, 7, nil)
+	typ1, id1, _ := p.recv(t)
+	typ2, _, b2 := p.recv(t)
+	if typ1 != FrameClose || id1 != 7 || typ2 != FrameHello || string(b2) != HelloAgain {
+		t.Fatalf("got %d/%d then %d %q, want CLOSE 7 then HELLO %q", typ1, id1, typ2, b2, HelloAgain)
+	}
+	go p.send(FrameHello, 0, []byte(Hello))
+	if typ, _, b := p.recv(t); typ != FrameHello || string(b) != Hello {
+		t.Fatalf("after hello the computer answered %d %q", typ, b)
+	}
+	select {
+	case <-ready:
+	case <-time.After(time.Second):
+		t.Fatal("the link did not come up after the second hello")
+	}
+	phoneEnd.Close()
+}
+
 func TestMuxRejectsStrangers(t *testing.T) {
 	computer, phoneEnd := net.Pipe()
 	done := make(chan error, 1)
 	go func() { done <- Serve(computer, nil, nil) }()
-	p := &fakePhone{c: phoneEnd}
-	go p.send(FrameOpen, 1, nil)
+	p := &fakePhone{c: phoneEnd, br: bufio.NewReader(phoneEnd)}
+	go p.send(FrameHello, 0, []byte("SOMETHING/9"))
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("a link that does not start with hello must fail")
+			t.Fatal("a link that says something else must fail")
 		}
 	case <-time.After(time.Second):
-		t.Fatal("Serve accepted a link without hello")
+		t.Fatal("Serve accepted a stranger")
 	}
 }
