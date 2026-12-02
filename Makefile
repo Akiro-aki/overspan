@@ -3,7 +3,7 @@
 GOFLAGS := -trimpath -ldflags "-s -w"
 ARCHES  := amd64 arm64 386 arm riscv64
 
-.PHONY: build all appimage windows windows-res test e2e windows-e2e shots clean
+.PHONY: build all appimage windows windows-res test e2e camera-e2e tray-e2e windows-e2e shots clean
 
 build:
 	cd server && CGO_ENABLED=0 go build $(GOFLAGS) -o ../dist/overspan ./cmd/overspan
@@ -36,6 +36,14 @@ test:
 # needs a live Hyprland or Sway session
 e2e: build
 	./tests/run-e2e.sh
+
+# webcam mode against a v4l2loopback device (no phone, no desktop changes)
+camera-e2e: build
+	./tests/run-camera.sh
+
+# the tray icon and menu through the real session bus and tray
+tray-e2e: build
+	./tests/run-tray.sh
 
 # needs wine and a live Hyprland or Sway session; nothing appears on screen
 windows-e2e:

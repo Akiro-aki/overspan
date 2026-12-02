@@ -159,6 +159,8 @@ final class WsClient {
 
     void send(String text) { enqueue(0x1, text.getBytes(StandardCharsets.UTF_8)); }
 
+    void sendBinary(byte[] data) { enqueue(0x2, data); }
+
     boolean isOpen() { return !closed && socket != null; }
 
     void close() {

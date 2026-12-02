@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.hardware.usb.UsbAccessory;
 import android.hardware.usb.UsbManager;
@@ -195,6 +196,7 @@ public final class MainActivity extends Activity {
         RadioGroup mode = v.findViewById(R.id.c_mode);
         RadioButton extend = v.findViewById(R.id.c_extend);
         RadioButton mirror = v.findViewById(R.id.c_mirror);
+        RadioButton camera = v.findViewById(R.id.c_camera);
         TextView hint = v.findViewById(R.id.c_mode_hint);
         EditText device = v.findViewById(R.id.c_device);
         Button connect = v.findViewById(R.id.c_connect);
@@ -202,13 +204,20 @@ public final class MainActivity extends Activity {
 
         name.setText(c.title());
         device.setText(prefs.deviceName());
-        (prefs.mode().equals("mirror") ? mirror : extend).setChecked(true);
-        boolean[] canExtend = {true};
-        Runnable updateHint = () -> hint.setText(!canExtend[0] ? R.string.mode_extend_unavailable
-                : mode.getCheckedRadioButtonId() == R.id.c_mirror ? R.string.mode_mirror_hint : R.string.mode_extend_hint);
+        boolean hasCamera = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+        camera.setVisibility(hasCamera ? View.VISIBLE : View.GONE);
+        String saved = prefs.mode();
+        (saved.equals("mirror") ? mirror : saved.equals("camera") && hasCamera ? camera : extend).setChecked(true);
+        boolean[] canExtend = {true}, canCamera = {true};
+        Runnable updateHint = () -> {
+            int id = mode.getCheckedRadioButtonId();
+            if (id == R.id.c_camera) hint.setText(canCamera[0] ? R.string.mode_camera_hint : R.string.mode_camera_unavailable);
+            else if (!canExtend[0]) hint.setText(R.string.mode_extend_unavailable);
+            else hint.setText(id == R.id.c_mirror ? R.string.mode_mirror_hint : R.string.mode_extend_hint);
+            connect.setEnabled(connect.getTag() != null && (id != R.id.c_camera || canCamera[0]));
+        };
         mode.setOnCheckedChangeListener((g, id) -> updateHint.run());
         updateHint.run();
-        connect.setEnabled(false);
         forget.setVisibility(c.saved ? View.VISIBLE : View.GONE);
 
         AlertDialog d = new AlertDialog.Builder(this).setView(v).create();
@@ -216,11 +225,12 @@ public final class MainActivity extends Activity {
         connect.setOnClickListener(x -> {
             String dev = device.getText().toString().trim();
             if (!dev.isEmpty()) prefs.setDeviceName(dev);
-            String m = mode.getCheckedRadioButtonId() == R.id.c_mirror ? "mirror" : "extend";
+            int id = mode.getCheckedRadioButtonId();
+            String m = id == R.id.c_mirror ? "mirror" : id == R.id.c_camera ? "camera" : "extend";
             prefs.setMode(m);
             if (!c.usb) prefs.save(c); // a USB link shows up by itself while plugged in
             d.dismiss();
-            Intent i = new Intent(this, DisplayActivity.class)
+            Intent i = new Intent(this, m.equals("camera") ? CameraActivity.class : DisplayActivity.class)
                     .putExtra("host", c.host).putExtra("port", c.port)
                     .putExtra("name", c.title()).putExtra("mode", m);
             startActivity(i);
@@ -234,7 +244,8 @@ public final class MainActivity extends Activity {
                 if (info == null) {
                     status.setText(R.string.unreachable);
                     status.setTextColor(getColor(R.color.danger));
-                    connect.setEnabled(true); // let the user try anyway: the info call may be blocked
+                    connect.setTag(true); // let the user try anyway: the info call may be blocked
+                    updateHint.run();
                     return;
                 }
                 String n = info.optString("name", "");
@@ -242,12 +253,13 @@ public final class MainActivity extends Activity {
                 boolean enabled = info.optBoolean("enabled", true);
                 canExtend[0] = info.optBoolean("canExtend", true);
                 extend.setEnabled(canExtend[0]);
-                if (!canExtend[0]) mirror.setChecked(true);
-                updateHint.run();
+                if (!canExtend[0] && extend.isChecked()) mirror.setChecked(true);
+                canCamera[0] = info.optBoolean("camera", false); // older servers have no webcam mode
                 status.setTextColor(getColor(enabled ? R.color.ok : R.color.warn));
                 status.setText(enabled ? (info.optBoolean("pin") ? getString(R.string.status_ready) + " · " + getString(R.string.pin)
                         : getString(R.string.status_ready)) : getString(R.string.paused_text));
-                connect.setEnabled(enabled);
+                if (enabled) connect.setTag(true);
+                updateHint.run();
             });
         }, "info").start();
     }

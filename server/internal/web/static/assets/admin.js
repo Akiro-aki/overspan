@@ -87,6 +87,8 @@ function render() {
 }
 
 /* ---------- overview ---------- */
+const modeName = (m) => ({ extend: 'Extra monitor', mirror: 'Same picture', camera: 'Webcam' })[m] || m;
+const modeAsk = (m) => ({ extend: 'as an extra monitor', mirror: 'to show the same picture', camera: 'to use its camera as a webcam' })[m] || m;
 const deviceInitial = (v) => (v.agent || v.name || '?').trim().charAt(0).toUpperCase();
 
 function renderPending(waiting) {
@@ -101,7 +103,7 @@ function renderPending(waiting) {
         h('p', { class: 'a-device-name', text: `${v.name} wants to connect` }),
         h('p', { class: 'a-device-meta' },
           h('span', { text: v.agent }), h('span', { class: v.link === 'usb' ? null : 'mono', text: whereFrom(v) }),
-          h('span', { text: v.mode === 'extend' ? 'as an extra monitor' : 'to show the same picture' }))),
+          h('span', { text: modeAsk(v.mode) }))),
       h('div', { class: 'a-actions' },
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => act(v, 'approve', true) }, 'Accept and remember'),
         h('button', { class: 'btn', type: 'button', onclick: () => act(v, 'approve', false) }, 'Accept once'),
@@ -255,7 +257,7 @@ function renderViewers() {
         h('button', { class: 'btn btn-danger', type: 'button', onclick: () => act(v, 'disconnect') }, 'Disconnect'));
       box.append(row);
     }
-    const mode = v.mode === 'extend' ? 'Extra monitor' : 'Same picture';
+    const mode = modeName(v.mode);
     const size = v.width ? ` · ${v.output} ${v.width}×${v.height}` : '';
     const st = v.state === 'starting' ? ' · setting up' : ` · ${since(v.since)}`;
     $('[data-f=meta]', row).textContent = `${v.agent} · ${whereFrom(v)} · ${mode}${size}${st}`;

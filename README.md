@@ -22,6 +22,25 @@ it shows), tap **Connect**, then accept the device on the computer.
 `overspan doctor` tells you what works in your session and how to fix what
 does not.
 
+### In the tray
+
+While it runs, Overspan sits in your desktop's tray. Click the icon for the
+dashboard; right-click it for the menu, which shows what is connected and lets
+you:
+
+- accept or decline a device that asks to connect, without opening the dashboard
+- disconnect a device
+- stop or start accepting new devices, turn input from devices off or on, and
+  turn USB connections off or on
+- quit Overspan
+
+The icon turns amber while a device waits, green while devices are connected,
+and grey while Overspan is paused. A device asking to connect also brings up a
+notification with **Always accept**, **Accept once** and **Decline** buttons.
+The tray works on KDE Plasma, Hyprland and Sway bars (Waybar, Quickshell),
+Xfce, Cinnamon and most others. GNOME needs the AppIndicator extension.
+`--no-tray` leaves the icon out; the notifications stay.
+
 ### AppImage
 
 Prefer one file and no install? Download `Overspan-<version>-<arch>.AppImage`
@@ -75,6 +94,28 @@ Devices with USB debugging on also work through adb, if it is installed: then
 the device's browser can open `http://localhost:7940` too. USB tethering
 works as well: it is just another network address on the dashboard.
 **Security → Connect Android devices over USB** turns all of this off.
+
+### As a webcam
+
+The Android app can also send its camera to the computer, where any program
+(browsers, OBS, Zoom, Meet, Teams) can pick it like a USB webcam. It works over
+Wi-Fi and over the USB cable.
+
+1. Once, on the computer: `overspan install-camera`. It adds a virtual camera
+   called **Overspan Camera** (a [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback)
+   device) and asks for sudo. If the v4l2loopback module is missing, it says
+   which package to install for your distribution. A v4l2loopback device you
+   already have works too: then there is nothing to install.
+2. On the device, open the computer, choose **Webcam** and connect. Accept
+   the device on the computer, like any other.
+3. In your program, pick the virtual camera as the camera.
+
+The webcam screen can switch between front and back cameras, turn on the
+torch, and dim the screen to save battery while the camera keeps running. The
+camera sends only while that screen is open. **Settings** sets the resolution
+(480p, 720p or 1080p), frame rate and image quality. Pictures travel as JPEG
+and are turned upright on the computer, so the device can lie either way up in
+landscape. `overspan doctor` checks the setup.
 
 ## Windows app
 
@@ -130,8 +171,11 @@ networks you trust.
 ```sh
 make test     # unit tests (QR codes are decoded with zbarimg when it is installed)
 make e2e      # full session against the running Hyprland/Sway (creates and removes a monitor)
+make camera-e2e  # webcam mode against a free v4l2loopback device, no phone (needs ffmpeg)
+make tray-e2e    # the tray icon, menu and notifications through the session bus (an extra icon shows for a few seconds)
 make shots    # screenshots of every screen through headless Chromium
 tests/android-e2e.sh   # the Android app in a headless emulator, driven through its UI
+OVERSPAN_E2E_ONLY=camera tests/android-e2e.sh   # only its webcam pass (emulated cameras)
 tests/usb-link.sh      # the app's USB link code against a real server, on a desktop JVM (no cable)
 make windows-e2e       # the Windows app under Wine (null display driver: nothing shows), driven through its UI
 ```

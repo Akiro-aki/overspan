@@ -34,9 +34,10 @@ F32,server,Keep the monitor through short drops and reconnect,should,yes,yes,Rec
 F33,server,Diagnostics (what works here and how to fix it),could,no,yes,Dashboard System page and `overspan doctor`
 F34,server,GNOME / KDE Wayland virtual monitors,must,no,no,Needed for full desktop coverage: screencast portal over D-Bus and PipeWire
 F35,server,EVDI kernel-module fallback,could,no,no,
-F36,media,Phone as webcam,could,soon,no,
+F36,media,Phone as webcam,could,soon,yes,"Android camera to a v4l2loopback device that every app sees as a webcam, over Wi-Fi or USB. JPEG from the phone, turned upright and written as I420 by the server (pure Go, no libraries). `overspan install-camera` sets the device up. Camera only, no microphone, and only while the webcam screen is open"
 F37,web,Website home and download pages,should,yes,no,
 F38,viewer,Windows viewer: full screen or windowed; monitor follows the window,should,no,yes,Clone extra. Verified under Wine: full screen asks for the screen size and a window resize resizes the monitor
 F39,input,Windows viewer: Windows key passed to the computer,could,no,partial,Low-level keyboard hook while the picture has focus. Not testable under Wine; written to the documented API
 F40,input,Windows viewer: pen pressure and tilt (Windows Ink),should,yes,partial,WM_POINTER pen messages to the pen tablet device. Wine has no pen input; not run on real hardware
 F41,server,Viewers reconnect when Overspan restarts on the computer,should,no,yes,Clone extra. New error code shutdown; browser; Android and Windows viewers retry. Verified with the Windows viewer
+F42,server,Tray icon with menu and approval notifications,should,yes,yes,"Clone extra. StatusNotifierItem and dbusmenu over a small pure-Go D-Bus client. The icon shows the state; the menu accepts, declines and disconnects devices, pauses, toggles input and USB, opens the dashboard and quits. Requests also show as notifications with Accept and Decline buttons. Checked against the Quickshell tray on Ryoku"

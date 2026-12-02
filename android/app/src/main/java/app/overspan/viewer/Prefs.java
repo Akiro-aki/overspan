@@ -57,6 +57,18 @@ final class Prefs {
     void setStats(boolean s) { p.edit().putBoolean("stats", s).apply(); }
     boolean rotate() { return p.getBoolean("rotate", true); }
     void setRotate(boolean r) { p.edit().putBoolean("rotate", r).apply(); }
+    // webcam mode
+    boolean camFront() { return p.getBoolean("camFront", false); }
+    void setCamFront(boolean f) { p.edit().putBoolean("camFront", f).apply(); }
+    int camRes() { return p.getInt("camRes", 720); } // 480 | 720 | 1080 (lines)
+    void setCamRes(int r) { p.edit().putInt("camRes", r).apply(); }
+    int camFps() { return p.getInt("camFps", 30); }
+    void setCamFps(int f) { p.edit().putInt("camFps", f).apply(); }
+    int camQuality() { return p.getInt("camQuality", 80); }
+    void setCamQuality(int q) { p.edit().putInt("camQuality", q).apply(); }
+    boolean camMirror() { return p.getBoolean("camMirror", false); }
+    void setCamMirror(boolean m) { p.edit().putBoolean("camMirror", m).apply(); }
+
     boolean seenHint() { return p.getBoolean("seenHint", false); }
     void setSeenHint() { p.edit().putBoolean("seenHint", true).apply(); }
 

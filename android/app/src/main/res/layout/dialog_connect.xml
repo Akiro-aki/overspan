@@ -15,6 +15,7 @@
     <RadioGroup android:id="@+id/c_mode" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_2" android:orientation="vertical">
         <RadioButton android:id="@+id/c_extend" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:text="@string/mode_extend" android:textSize="@dimen/text_md" android:buttonTint="@color/accent" android:checked="true" />
         <RadioButton android:id="@+id/c_mirror" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:text="@string/mode_mirror" android:textSize="@dimen/text_md" android:buttonTint="@color/accent" />
+        <RadioButton android:id="@+id/c_camera" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:text="@string/mode_camera" android:textSize="@dimen/text_md" android:buttonTint="@color/accent" />
     </RadioGroup>
     <TextView android:id="@+id/c_mode_hint" style="@style/Text.Muted" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/mode_extend_hint" />
 

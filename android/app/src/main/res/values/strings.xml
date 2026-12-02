@@ -27,6 +27,9 @@
     <string name="mode_mirror">Same picture</string>
     <string name="mode_extend_hint">Adds a new monitor next to the computer\'s screen.</string>
     <string name="mode_mirror_hint">Shows what is already on the computer\'s screen.</string>
+    <string name="mode_camera">Webcam</string>
+    <string name="mode_camera_hint">Sends this device\'s camera to the computer, where apps can pick it like any webcam.</string>
+    <string name="mode_camera_unavailable">This computer has no virtual camera yet. On the computer, run: overspan install-camera</string>
     <string name="mode_extend_unavailable">This computer\'s desktop can only share its existing screen.</string>
     <string name="device_name">Name for this device</string>
     <string name="device_name_hint">Shown on the computer when you connect.</string>
@@ -89,5 +92,26 @@
     <string name="set_rotate_hint">Resize the extra monitor when this device turns.</string>
     <string name="done">Done</string>
     <string name="cd_logo">Overspan logo</string>
+
+    <string name="st_setup_camera">Starting the webcam</string>
+    <string name="st_camera">Webcam unavailable</string>
+    <string name="cam_permission_title">Camera access needed</string>
+    <string name="cam_permission_text">Overspan needs the camera to send its picture to the computer. Nothing is recorded or kept.</string>
+    <string name="cam_permission_allow">Allow camera</string>
+    <string name="cam_error">The camera could not start. Another app may be using it.</string>
+    <string name="cam_none">This device has no camera Overspan can use.</string>
+    <string name="cam_waiting">Webcam · waiting for the computer</string>
+    <string name="cam_live">● Live on %1$s · %2$d×%3$d · %4$d fps</string>
+    <string name="cam_old_server">The Overspan on this computer is too old for webcam mode. Update it there, then try again.</string>
+    <string name="cam_switch">Switch camera</string>
+    <string name="cam_torch">Torch</string>
+    <string name="cam_dim">Dim the screen</string>
+    <string name="cam_dim_text">The webcam is still on. Tap to light the screen.</string>
+    <string name="cam_settings_title">Webcam</string>
+    <string name="cam_res">Resolution</string>
+    <string name="cam_res_hint">Changing it reconnects. Apps that already use the webcam keep their size.</string>
+    <string name="cam_mirror">Mirror the picture</string>
+    <string name="cam_mirror_hint">Most video call apps mirror your own view by themselves: leave this off unless text reads backwards for the people you call.</string>
+    <string name="cd_preview">Camera preview</string>
     <string name="cd_display">Picture from the computer</string>
 </resources>

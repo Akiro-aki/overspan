@@ -18,6 +18,7 @@ import (
 
 	"overspan/internal/input"
 	"overspan/internal/server"
+	"overspan/internal/vcam"
 	"overspan/internal/vdisplay"
 	"overspan/internal/web"
 )
@@ -30,11 +31,14 @@ func usage() {
 	fmt.Fprint(os.Stderr, `Overspan: use other devices as extra monitors for this computer.
 
 Usage:
-  overspan [serve] [--port 7940] [--backend auto|hyprland|sway|x11|wlroots] [--open]
+  overspan [serve] [--port 7940] [--backend auto|hyprland|sway|x11|wlroots] [--open] [--no-tray]
   overspan doctor        check what works in this session
   overspan outputs       list monitors in the current layout
   overspan install-udev  allow touch, mouse and keyboard input and Android
                          devices on a USB cable (asks for sudo)
+  overspan install-camera
+                         add a virtual webcam, so an Android device's camera
+                         can be used by apps here (asks for sudo)
   overspan version
 
 Then open http://localhost:7940/admin on this computer, and the address it
@@ -67,6 +71,8 @@ func main() {
 		}
 	case "install-udev":
 		installUdev()
+	case "install-camera":
+		installCamera()
 	case "udev-rule": // for packaging/install.sh
 		fmt.Print(server.UdevUSBRule())
 	case "version":
@@ -84,6 +90,7 @@ func serve(args []string) {
 	port := fs.Int("port", 7940, "TCP port for viewers (UDP port+1 answers discovery)")
 	backend := fs.String("backend", "auto", "virtual monitor backend")
 	open := fs.Bool("open", false, "open the dashboard in a browser")
+	noTray := fs.Bool("no-tray", false, "no icon in the desktop's tray (connection requests still show as notifications)")
 	fs.Parse(args)
 
 	dash := fmt.Sprintf("http://localhost:%d/admin", *port)
@@ -120,9 +127,24 @@ func serve(args []string) {
 		exec.Command("xdg-open", dash).Start()
 	}
 
+	quit := make(chan struct{}, 1)
+	if what, err := srv.StartDesktop(!*noTray, func() {
+		select {
+		case quit <- struct{}{}:
+		default:
+		}
+	}); err != nil {
+		log.Printf("no tray icon or notifications: %v", err)
+	} else if what != "" {
+		log.Printf("desktop: %s", what)
+	}
+
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
+	select {
+	case <-sig:
+	case <-quit:
+	}
 	fmt.Println("\nStopping: removing virtual monitors...")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -167,4 +189,54 @@ func installUdev() {
 	if err := os.WriteFile("/dev/null", nil, 0); err == nil {
 		fmt.Println("Done. If input still fails, log out and back in once.")
 	}
+}
+
+func installCamera() {
+	if devs := vcam.List(); len(devs) > 0 {
+		fmt.Printf("A virtual camera is already set up: “%s” (%s).\nChoose Webcam in the Overspan app, then pick that camera in your apps.\n", devs[0].Label, devs[0].Path)
+		return
+	}
+	if !loopbackModuleExists() {
+		fmt.Fprintln(os.Stderr, "The v4l2loopback kernel module is not installed. Install it first:")
+		fmt.Fprintln(os.Stderr, "  "+server.LoopbackPackageHint())
+		fmt.Fprintln(os.Stderr, "then run: overspan install-camera")
+		os.Exit(1)
+	}
+	opts := ""
+	if !server.HasLoopbackOptions() {
+		opts = server.CameraOptions
+		fmt.Println("Writing", server.CameraModulesPath, "and", server.CameraOptionsPath, "(needs sudo):")
+		fmt.Print(opts)
+	} else {
+		fmt.Println("Writing", server.CameraModulesPath, "(needs sudo); keeping your existing v4l2loopback options.")
+	}
+	cmd := exec.Command("sudo", "sh", "-c", `echo v4l2loopback > "$1" && { [ -z "$2" ] || printf %s "$2" > "$3"; } && modprobe v4l2loopback`,
+		"sh", server.CameraModulesPath, opts, server.CameraOptionsPath)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "failed:", err)
+		os.Exit(1)
+	}
+	for i := 0; i < 20 && len(vcam.List()) == 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	devs := vcam.List()
+	if len(devs) == 0 {
+		fmt.Fprintln(os.Stderr, "The module loaded, but no virtual camera appeared. Check its options in /etc/modprobe.d.")
+		os.Exit(1)
+	}
+	fmt.Printf("Done: “%s” (%s). It comes back by itself after a restart.\n", devs[0].Label, devs[0].Path)
+	if !vcam.Writable(devs[0].Path) {
+		fmt.Println("Overspan cannot write to it yet: sudo usermod -aG video $USER, then log out and back in.")
+	}
+}
+
+// loopbackModuleExists looks for v4l2loopback among this kernel's modules.
+func loopbackModuleExists() bool {
+	for _, p := range []string{"modinfo", "/usr/sbin/modinfo", "/sbin/modinfo"} {
+		if path, err := exec.LookPath(p); err == nil {
+			return exec.Command(path, "v4l2loopback").Run() == nil
+		}
+	}
+	return true // cannot tell: let modprobe say
 }

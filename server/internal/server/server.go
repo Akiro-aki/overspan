@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -18,6 +19,7 @@ import (
 
 	"overspan/internal/input"
 	"overspan/internal/qr"
+	"overspan/internal/vcam"
 	"overspan/internal/vdisplay"
 )
 
@@ -44,7 +46,8 @@ type Server struct {
 	layoutAt time.Time
 	closing  bool
 	usb      *usbLink
-	sessions sync.WaitGroup // one per viewer connection, so Close can wait for cleanup
+	cams     map[string]string // loopback device path -> camera viewer id
+	sessions sync.WaitGroup    // one per viewer connection, so Close can wait for cleanup
 }
 
 // LogLine is one entry of the dashboard's activity log.
@@ -69,6 +72,7 @@ func New(port int, web fs.FS, backendName string) (*Server, error) {
 		viewers:  map[string]*Viewer{},
 		kept:     map[string]*keptDisplay{},
 		subs:     map[chan struct{}]bool{},
+		cams:     map[string]string{},
 		adminKey: randomHex(16),
 	}
 	s.settings = loadSettings(s.cfgPath)
@@ -325,6 +329,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"enabled":   st.Enabled,
 		"pin":       st.PIN != "",
 		"canExtend": s.backend.CanCreate(),
+		"camera":    len(vcam.List()) > 0,
 		"mode":      st.DefaultMode,
 		"input":     st.AllowInput && s.inj != nil,
 	})
@@ -386,15 +391,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	ch := make(chan struct{}, 1)
-	s.mu.Lock()
-	s.subs[ch] = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.subs, ch)
-		s.mu.Unlock()
-	}()
+	ch, cancel := s.subscribe()
+	defer cancel()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	send := func() bool {
@@ -431,6 +429,20 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next.Trusted, next.USBSkip = trusted, usbSkip // only changed through their own actions
+	writeJSON(w, s.applySettings(next))
+}
+
+// ChangeSettings edits the settings the way the dashboard does (the tray uses it).
+func (s *Server) ChangeSettings(edit func(*Settings)) {
+	s.mu.Lock()
+	next := s.settings
+	s.mu.Unlock()
+	edit(&next)
+	s.applySettings(next)
+}
+
+// applySettings stores new settings and acts on what changed.
+func (s *Server) applySettings(next Settings) Settings {
 	next.sanitize()
 	s.mu.Lock()
 	was, wasUSB := s.settings.Enabled, s.settings.USB
@@ -463,7 +475,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		v.applySettings(next)
 	}
 	s.notify()
-	writeJSON(w, next)
+	return next
 }
 
 func (s *Server) viewerList() []*Viewer {
@@ -475,16 +487,29 @@ func (s *Server) viewerList() []*Viewer {
 }
 
 func (s *Server) handleViewerAction(w http.ResponseWriter, r *http.Request) {
+	switch err := s.ViewerAction(r.PathValue("id"), r.PathValue("action"), r.URL.Query().Get("remember") == "1"); {
+	case errors.Is(err, errViewerGone):
+		http.Error(w, err.Error(), 404)
+	case err != nil:
+		http.Error(w, err.Error(), 400)
+	default:
+		writeJSON(w, map[string]bool{"ok": true})
+	}
+}
+
+var errViewerGone = errors.New("that viewer has already left")
+
+// ViewerAction accepts, declines or disconnects a viewer: the dashboard's
+// buttons, also used by the tray and notifications.
+func (s *Server) ViewerAction(id, action string, remember bool) error {
 	s.mu.Lock()
-	v := s.viewers[r.PathValue("id")]
+	v := s.viewers[id]
 	s.mu.Unlock()
 	if v == nil {
-		http.Error(w, "that viewer has already left", 404)
-		return
+		return errViewerGone
 	}
-	switch r.PathValue("action") {
+	switch action {
 	case "approve":
-		remember := r.URL.Query().Get("remember") == "1"
 		if remember {
 			s.trust(v.DeviceID, v.Name)
 		}
@@ -492,12 +517,24 @@ func (s *Server) handleViewerAction(w http.ResponseWriter, r *http.Request) {
 	case "deny":
 		v.decide(false)
 	case "disconnect":
-		v.stop("Disconnected from the server's dashboard.")
+		v.stop("Disconnected on the computer.")
 	default:
-		http.Error(w, "unknown action", 400)
-		return
+		return errors.New("unknown action")
 	}
-	writeJSON(w, map[string]bool{"ok": true})
+	return nil
+}
+
+// subscribe returns a channel that wakes whenever the state changes.
+func (s *Server) subscribe() (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	s.mu.Lock()
+	s.subs[ch] = true
+	s.mu.Unlock()
+	return ch, func() {
+		s.mu.Lock()
+		delete(s.subs, ch)
+		s.mu.Unlock()
+	}
 }
 
 func (s *Server) trust(device, name string) {

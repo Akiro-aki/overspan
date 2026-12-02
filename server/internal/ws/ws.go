@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,9 +31,10 @@ var ErrClosed = errors.New("websocket closed")
 
 // Conn is one accepted WebSocket.
 type Conn struct {
-	c   net.Conn
-	r   *bufio.Reader
-	wmu sync.Mutex
+	c     net.Conn
+	r     *bufio.Reader
+	wmu   sync.Mutex
+	limit atomic.Uint64 // largest message Read accepts
 }
 
 func headerHas(h http.Header, name, token string) bool {
@@ -79,7 +81,9 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 	if tc, ok := c.(*net.TCPConn); ok {
 		tc.SetNoDelay(true)
 	}
-	return &Conn{c: c, r: rw.Reader}, nil
+	conn := &Conn{c: c, r: rw.Reader}
+	conn.limit.Store(maxClientMessage)
+	return conn, nil
 }
 
 // RemoteAddr is the peer address.
@@ -141,7 +145,7 @@ func (c *Conn) Read() (op byte, data []byte, err error) {
 		if !masked {
 			return 0, nil, errors.New("client frames must be masked")
 		}
-		if n > maxClientMessage || uint64(len(msg))+n > maxClientMessage {
+		if limit := c.limit.Load(); n > limit || uint64(len(msg))+n > limit {
 			return 0, nil, errors.New("message too large")
 		}
 		var mask [4]byte
@@ -182,6 +186,9 @@ func (c *Conn) Close() error {
 	c.writeFrame(opClose, []byte{0x03, 0xe8}, time.Second)
 	return c.c.Close()
 }
+
+// SetReadLimit changes the largest message Read accepts.
+func (c *Conn) SetReadLimit(n int) { c.limit.Store(uint64(n)) }
 
 // SetReadDeadline bounds the next Read (zero time clears it).
 func (c *Conn) SetReadDeadline(t time.Time) error { return c.c.SetReadDeadline(t) }

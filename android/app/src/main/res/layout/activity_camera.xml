@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- C05: this device's camera as the computer's webcam -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/stage">
+
+    <TextureView
+        android:id="@+id/preview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/cd_preview" />
+
+    <TextView
+        android:id="@+id/stats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="@dimen/space_3"
+        android:background="@drawable/bg_stats"
+        android:accessibilityLiveRegion="polite"
+        android:paddingStart="@dimen/space_2"
+        android:paddingTop="@dimen/space_1"
+        android:paddingEnd="@dimen/space_2"
+        android:paddingBottom="@dimen/space_1"
+        android:text="@string/cam_waiting"
+        android:textColor="@color/on_toolbar"
+        android:textSize="@dimen/text_sm" />
+
+    <LinearLayout
+        android:id="@+id/toolbar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="@dimen/space_3"
+        android:background="@drawable/bg_toolbar"
+        android:elevation="@dimen/space_2"
+        android:orientation="horizontal"
+        android:padding="@dimen/space_1">
+        <ImageButton android:id="@+id/tb_switch" style="@style/ToolButton" android:contentDescription="@string/cam_switch" android:src="@drawable/ic_camera_switch" />
+        <ImageButton android:id="@+id/tb_torch" style="@style/ToolButton" android:contentDescription="@string/cam_torch" android:src="@drawable/ic_flash" />
+        <ImageButton android:id="@+id/tb_dim" style="@style/ToolButton" android:contentDescription="@string/cam_dim" android:src="@drawable/ic_dim" />
+        <ImageButton android:id="@+id/tb_settings" style="@style/ToolButton" android:contentDescription="@string/tb_settings" android:src="@drawable/ic_gear" />
+        <ImageButton android:id="@+id/tb_disconnect" style="@style/ToolButton" android:contentDescription="@string/tb_disconnect" android:src="@drawable/ic_power" android:tint="@color/danger" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/banner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="@dimen/space_5"
+        android:background="@drawable/bg_banner"
+        android:accessibilityLiveRegion="polite"
+        android:padding="@dimen/space_3"
+        android:textColor="@color/warn"
+        android:textSize="@dimen/text_sm"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/overlay"
+        android:clickable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/space_5">
+        <ProgressBar
+            android:id="@+id/status_spin"
+            android:layout_width="@dimen/spinner"
+            android:layout_height="@dimen/spinner"
+            android:indeterminateTint="@color/accent" />
+        <TextView
+            android:id="@+id/status_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_4"
+            android:accessibilityHeading="true"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:text="@string/st_connecting"
+            android:textColor="@color/on_overlay"
+            android:textSize="@dimen/text_xl"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:gravity="center"
+            android:maxWidth="@dimen/content_max"
+            android:textColor="@color/on_overlay_muted"
+            android:textSize="@dimen/text_md" />
+        <LinearLayout
+            android:id="@+id/pin_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_4"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <EditText
+                android:id="@+id/pin"
+                style="@style/Field"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxWidth="@dimen/content_max"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:hint="@string/pin"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="numberPassword"
+                android:maxLength="12"
+                android:textSize="@dimen/text_xl" />
+            <TextView
+                android:id="@+id/pin_error"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:accessibilityLiveRegion="assertive"
+                android:textColor="@color/danger"
+                android:textSize="@dimen/text_sm" />
+            <Button android:id="@+id/pin_go" style="@style/Button.Primary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_3" android:text="@string/continue_" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_5"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btn_retry" style="@style/Button.Primary" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="@dimen/space_2" android:minWidth="120dp" android:text="@string/retry" android:visibility="gone" />
+            <Button android:id="@+id/btn_back" style="@style/Button" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="120dp" android:text="@string/back" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/dim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:padding="@dimen/space_5"
+        android:text="@string/cam_dim_text"
+        android:textColor="#FF3A3A3A"
+        android:textSize="@dimen/text_sm"
+        android:visibility="gone" />
+</FrameLayout>

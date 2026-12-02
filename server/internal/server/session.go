@@ -27,7 +27,7 @@ type Viewer struct {
 	Addr     string
 	Link     string // network | usb
 	Agent    string
-	Mode     string
+	Mode     string // extend | mirror | camera
 	Since    time.Time
 
 	conn     *ws.Conn
@@ -54,6 +54,8 @@ type Viewer struct {
 	lastAt   atomic.Int64 // unix nano of last frame
 	asleep   atomic.Bool  // viewer was told the screen is asleep
 	detached int          // keepDisplay ticks the monitor has been cut off from the others
+
+	camFrames chan []byte // camera mode: pictures from the device, see camera.go
 }
 
 // ViewerDTO is the dashboard's view of a viewer.
@@ -205,7 +207,7 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := h.Mode
-	if mode != "mirror" && mode != "extend" {
+	if mode != "mirror" && mode != "extend" && mode != "camera" {
 		mode = st.DefaultMode
 	}
 	if mode == "extend" && !s.backend.CanCreate() {
@@ -219,6 +221,9 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 		state: "waiting", credits: make(chan struct{}, 2),
 	}
 	v.Agent = shortAgent(v.Agent)
+	if mode == "camera" {
+		v.camFrames = make(chan []byte, 1)
+	}
 	v.credits <- struct{}{}
 	v.credits <- struct{}{}
 	v.quality.Store(int32(pick(h.Quality, st.Quality, 20, 95)))
@@ -263,6 +268,10 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 
 	v.setState("starting")
 	v.send(map[string]any{"t": "setup", "mode": v.Mode})
+	if v.Mode == "camera" {
+		v.cameraLoop(h)
+		return
+	}
 	if err := v.attachDisplay(h.Output); err != nil {
 		s.logf("error", "Could not set up a display for %s: %v", v.Name, err)
 		v.sendErr("display", "The computer could not create a display: "+err.Error())
@@ -682,6 +691,10 @@ func (v *Viewer) readLoop() {
 		if err != nil {
 			return
 		}
+		if op == ws.OpBinary && v.camFrames != nil {
+			v.takeCamFrame(data)
+			continue
+		}
 		if op != ws.OpText {
 			continue
 		}
@@ -695,7 +708,7 @@ func (v *Viewer) readLoop() {
 
 func (v *Viewer) inputAllowed() bool {
 	v.mu.Lock()
-	live := v.state == "live"
+	live := v.state == "live" && v.Mode != "camera"
 	v.mu.Unlock()
 	v.s.mu.Lock()
 	on := v.s.settings.AllowInput

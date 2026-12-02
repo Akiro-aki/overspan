@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"overspan/internal/aoa"
+	"overspan/internal/vcam"
 	"overspan/internal/vdisplay"
 	"overspan/internal/wl"
 )
@@ -77,6 +79,7 @@ func RunDoctor(b vdisplay.Backend, note string, injErr error) []Check {
 	}
 
 	cs = append(cs, usbCheck())
+	cs = append(cs, cameraCheck())
 	if _, err := exec.LookPath("adb"); err != nil {
 		cs = append(cs, Check{Name: "USB through adb", Status: "ok", Detail: "optional, not installed: only needed to open the viewer in a phone's browser over USB"})
 	} else {
@@ -151,4 +154,83 @@ func usbCheck() Check {
 		return Check{Name: name, Status: "warn", Detail: "Overspan is not allowed to use Android devices on a cable yet",
 			Fix: "Run: overspan install-udev   (once; also allows touch, mouse and keyboard)"}
 	}
+}
+
+// cameraCheck reports whether devices can be used as webcams.
+func cameraCheck() Check {
+	const name = "Webcam (Android camera)"
+	devs := vcam.List()
+	if len(devs) == 0 {
+		return Check{Name: name, Status: "warn", Detail: "no virtual camera (v4l2loopback): devices cannot be used as webcams",
+			Fix: "Run: overspan install-camera"}
+	}
+	for _, d := range devs {
+		if d.Busy {
+			continue
+		}
+		if !vcam.Writable(d.Path) {
+			return Check{Name: name, Status: "warn", Detail: "Overspan may not write to " + d.Path,
+				Fix: "sudo usermod -aG video $USER, then log out and back in"}
+		}
+		return Check{Name: name, Status: "ok", Detail: fmt.Sprintf("“%s” (%s): pick it as the camera in your apps", d.Label, d.Path)}
+	}
+	return Check{Name: name, Status: "warn", Detail: "every virtual camera is in use by another program",
+		Fix: "Close the other program, or add a device: options v4l2loopback devices=2"}
+}
+
+// Files `overspan install-camera` writes.
+const (
+	CameraModulesPath = "/etc/modules-load.d/overspan-camera.conf"
+	CameraOptionsPath = "/etc/modprobe.d/overspan-camera.conf"
+	CameraOptions     = `options v4l2loopback devices=1 card_label="Overspan Camera" exclusive_caps=1` + "\n"
+)
+
+// HasLoopbackOptions reports whether modprobe.d already configures
+// v4l2loopback, set up by the person or another program: then
+// install-camera leaves the options alone.
+func HasLoopbackOptions() bool {
+	for _, dir := range []string{"/etc/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.conf"))
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				continue
+			}
+			for _, line := range strings.Split(string(b), "\n") {
+				if fs := strings.Fields(line); len(fs) >= 2 && fs[0] == "options" && fs[1] == "v4l2loopback" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// LoopbackPackageHint names the package that provides v4l2loopback here.
+func LoopbackPackageHint() string {
+	b, _ := os.ReadFile("/etc/os-release")
+	rel := strings.ToLower(string(b))
+	has := func(id string) bool {
+		for _, line := range strings.Split(rel, "\n") {
+			if (strings.HasPrefix(line, "id=") || strings.HasPrefix(line, "id_like=")) && strings.Contains(line, id) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("arch"):
+		return "sudo pacman -S v4l2loopback-dkms linux-headers   (or the v4l2loopback module built for your kernel)"
+	case has("debian"), has("ubuntu"):
+		return "sudo apt install v4l2loopback-dkms"
+	case has("fedora"), has("rhel"):
+		return "enable RPM Fusion, then: sudo dnf install akmod-v4l2loopback"
+	case has("suse"):
+		return "sudo zypper install v4l2loopback-kmp-default"
+	case has("gentoo"):
+		return "sudo emerge media-video/v4l2loopback"
+	case has("nixos"):
+		return "add boot.extraModulePackages = [ config.boot.kernelPackages.v4l2loopback ];"
+	}
+	return "install the v4l2loopback kernel module from your distribution's packages"
 }
