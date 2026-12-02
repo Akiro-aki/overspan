@@ -61,7 +61,7 @@ public final class UsbCheck {
         WsClient ws = new WsClient();
         CountDownLatch ready = new CountDownLatch(1), frame = new CountDownLatch(1), waiting = new CountDownLatch(1), asleep = new CountDownLatch(1), closed = new CountDownLatch(1);
         StringBuilder log = new StringBuilder();
-        ws.connect("127.0.0.1", port, "Overspan-Android/0.2.1 (Android 15; JVM test)", new WsClient.Listener() {
+        ws.connect("127.0.0.1", port, "Overspan-Android/0.3.0 (Android 15; JVM test)", new WsClient.Listener() {
             public void onOpen() {
                 ws.send("{\"t\":\"hello\",\"device\":\"jvmusb0123456789\",\"name\":\"USB check\",\"mode\":\"mirror\",\"width\":1280,\"height\":800,\"scale\":1}");
             }

@@ -49,9 +49,9 @@ starts Overspan and opens the dashboard. From a terminal it takes the same
 commands as `overspan`:
 
 ```sh
-chmod +x Overspan-0.2.1-x86_64.AppImage
-./Overspan-0.2.1-x86_64.AppImage install-udev   # once: lets the device's touch, mouse and keyboard work (asks for sudo)
-./Overspan-0.2.1-x86_64.AppImage                # serve and open the dashboard
+chmod +x Overspan-0.3.0-x86_64.AppImage
+./Overspan-0.3.0-x86_64.AppImage install-udev   # once: lets the device's touch, mouse and keyboard work (asks for sudo)
+./Overspan-0.3.0-x86_64.AppImage                # serve and open the dashboard
 ```
 
 Without FUSE, add `--appimage-extract-and-run`. `make appimage` builds them.
