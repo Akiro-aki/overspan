@@ -23,7 +23,7 @@ import (
 	"overspan/internal/vdisplay"
 )
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 // Server holds all shared state.
 type Server struct {

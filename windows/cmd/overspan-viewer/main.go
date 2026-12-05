@@ -21,7 +21,7 @@ import (
 	"overspan/viewer/internal/win"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 // Custom messages from worker goroutines to the UI thread.
 const (

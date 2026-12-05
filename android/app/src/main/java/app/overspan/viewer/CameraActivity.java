@@ -568,7 +568,7 @@ public final class CameraActivity extends Activity {
         if (ws != null) ws.close();
         WsClient w = new WsClient();
         ws = w;
-        String ua = "Overspan-Android/0.3.0 (Android " + Build.VERSION.RELEASE + "; " + Build.MODEL + ")";
+        String ua = "Overspan-Android/0.4.0 (Android " + Build.VERSION.RELEASE + "; " + Build.MODEL + ")";
         w.connect(host, port, ua, new Link(w));
     }
 

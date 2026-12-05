@@ -204,7 +204,7 @@ public final class DisplayActivity extends Activity implements WsClient.Listener
         if (!live) showStatus(getString(R.string.st_connecting), getString(R.string.st_connecting_text, name), true, false, false, null);
         if (ws != null) ws.close();
         ws = new WsClient();
-        String ua = "Overspan-Android/0.3.0 (Android " + Build.VERSION.RELEASE + "; " + Build.MODEL + ")";
+        String ua = "Overspan-Android/0.4.0 (Android " + Build.VERSION.RELEASE + "; " + Build.MODEL + ")";
         ws.connect(host, port, ua, this);
     }
 
