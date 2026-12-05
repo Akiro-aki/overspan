@@ -10,7 +10,8 @@ import (
 
 // A webcam session (viewer mode "camera") runs the other way round from a
 // display: the device sends JPEG pictures from its camera, and the server
-// writes them into a v4l2loopback device that programs here see as a webcam.
+// writes them into a virtual camera (v4l2loopback on Linux, the OBS Virtual
+// Camera on Windows) that programs here see as a webcam.
 //
 // Each binary message is a 4-byte header and a JPEG picture:
 //

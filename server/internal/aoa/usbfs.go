@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package aoa connects to Android phones over a USB cable without adb, using
 // the Android Open Accessory protocol: the computer asks the phone to switch
 // into accessory mode, Android offers to open the Overspan app, and the two
@@ -70,15 +72,6 @@ var (
 )
 
 const urbTypeBulk = 3
-
-// Transfers stay at or below 16 KiB, the accessory driver's buffer on the
-// phone. Every transfer must also end with a short packet, or the other side
-// waits for more: a length that is a multiple of the packet size (64 at full
-// speed, 512 at high, 1024 at super speed) is cut one byte short.
-const (
-	maxTransfer = 16384
-	packetAlign = 64
-)
 
 // chunk returns how many of n bytes to send in the next transfer.
 func chunk(n int) int {

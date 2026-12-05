@@ -19,9 +19,6 @@ const (
 	btnTouch      = 0x14a
 	btnStylus     = 0x14b
 	btnStylus2    = 0x14c
-
-	// PressureMax is the resolution of the pressure axis.
-	PressureMax = 4095
 )
 
 func absSetupFull(fd uintptr, code int, min, max, res int32) error {
@@ -55,17 +52,6 @@ func openPen() (*device, error) {
 		}
 		return nil
 	})
-}
-
-// PenState is one pen sample from a viewer.
-type PenState struct {
-	X, Y         int32 // 0..AbsMax over the desktop
-	Pressure     int32 // 0..PressureMax
-	TiltX, TiltY int32 // degrees
-	InRange      bool  // hovering or touching
-	Touching     bool
-	Barrel       bool // first side button
-	Eraser       bool
 }
 
 // Pen sends one pen sample. Proximity, contact and buttons are diffed

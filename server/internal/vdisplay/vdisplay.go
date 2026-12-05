@@ -6,6 +6,7 @@
 //	sway      swaymsg create_output                 (Wayland, wlroots)
 //	x11       xrandr VIRTUAL outputs or --setmonitor (any X11 desktop)
 //	wlroots   no virtual outputs, mirror only        (river, labwc, niri, wayfire...)
+//	windows   the Virtual Display Driver, if installed; else mirror only
 //
 // Every backend reports the global layout so input can be mapped onto it.
 package vdisplay
@@ -16,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -34,6 +34,7 @@ type Output struct {
 	Scale   float64 `json:"scale"`
 	Virtual bool    `json:"virtual"`
 	Primary bool    `json:"primary"`
+	Device  string  `json:"-"` // the system's own name, where Name is not it (Windows: \\.\DISPLAYn)
 }
 
 // Spec is what a viewer asks for.
@@ -50,6 +51,7 @@ type CaptureKind string
 const (
 	CaptureScreencopy CaptureKind = "screencopy"
 	CaptureX11        CaptureKind = "x11grab"
+	CaptureDXGI       CaptureKind = "dxgi"
 	CaptureNone       CaptureKind = "none"
 )
 
@@ -66,44 +68,13 @@ type Backend interface {
 	Enforce(name string, s Spec) error
 }
 
+// PixelLayout is implemented by backends whose layout is in physical pixels
+// and that set each monitor's scale on their own (Windows): a viewer's scale
+// does not apply there.
+type PixelLayout interface{ PixelLayout() bool }
+
 // ErrUnsupported is returned by backends that cannot create monitors.
 var ErrUnsupported = errors.New("this desktop cannot create virtual monitors; mirror mode still works")
-
-// Detect returns the backend for the running session, plus a short note
-// describing why it was picked (or what is missing).
-func Detect() (Backend, string) {
-	switch {
-	case os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" && have("hyprctl"):
-		return &Hyprland{}, "Hyprland session (hyprctl)"
-	case os.Getenv("SWAYSOCK") != "" && have("swaymsg"):
-		return &Sway{}, "Sway session (swaymsg)"
-	case os.Getenv("WAYLAND_DISPLAY") != "":
-		desk := strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP"))
-		if strings.Contains(desk, "gnome") || strings.Contains(desk, "kde") {
-			return &Unsupported{Desktop: os.Getenv("XDG_CURRENT_DESKTOP")},
-				"GNOME and KDE Wayland need the screencast portal backend, which is not built yet"
-		}
-		return &Wlroots{}, "generic Wayland session: mirror only, through wlr-screencopy"
-	case os.Getenv("DISPLAY") != "" && have("xrandr"):
-		return &X11{}, "X11 session (xrandr)"
-	}
-	return &Unsupported{}, "no graphical session found (run inside your desktop session)"
-}
-
-// ByName returns a backend by name, for the --backend override.
-func ByName(name string) (Backend, error) {
-	switch name {
-	case "hyprland":
-		return &Hyprland{}, nil
-	case "sway":
-		return &Sway{}, nil
-	case "x11":
-		return &X11{}, nil
-	case "wlroots":
-		return &Wlroots{}, nil
-	}
-	return nil, fmt.Errorf("unknown backend %q (hyprland, sway, x11, wlroots)", name)
-}
 
 // Place computes where a new monitor of logical size w×h goes.
 func Place(outs []Output, w, h int, side string) (int, int) {

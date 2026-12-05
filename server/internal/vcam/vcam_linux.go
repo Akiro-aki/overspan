@@ -207,9 +207,6 @@ func cstr(b []byte) string {
 	return string(b)
 }
 
-// Decode reads one JPEG picture.
-func Decode(data []byte) (*image.YCbCr, error) { return decodeJPEG(data) }
-
 // Write turns a picture clockwise by rot degrees (0, 90, 180 or 270), mirrors
 // it if asked, fits it into the device's size and writes it as the next frame.
 func (w *Writer) Write(img *image.YCbCr, rot int, mirror bool) error {

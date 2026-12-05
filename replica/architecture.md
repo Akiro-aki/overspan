@@ -18,7 +18,14 @@
   behave as in any dialog. Painting is GDI+ for shapes and GDI for ClearType
   text, from the same tokens as the web and Android. `windows/tools/winprobe`
   drives it for tests.
-- **No database**: settings in `$XDG_CONFIG_HOME/overspan/config.json`;
+- **Windows host**: the same server built for Windows (x64, Arm64), still
+  standard library only. Platform code sits in `_linux.go` / `_windows.go`
+  files behind the same package APIs (`input`, `capture`, `vdisplay`, `vcam`,
+  `tray`, and the desktop, doctor and USB parts of `server`), so sessions, the
+  protocol and the dashboard are shared. Win32 and COM go through `syscall`
+  (`internal/win32`).
+- **No database**: settings in `$XDG_CONFIG_HOME/overspan/config.json`
+  (`%APPDATA%\Overspan\config.json` on Windows);
   sessions live in memory.
 
 ## "Works on every distro": where the differences really are
@@ -39,6 +46,17 @@ What still differs is the **desktop**, so that is where the backends are:
 | Virtual monitor: other wlroots | none exposed by the compositor | mirror only |
 | GNOME / KDE Wayland | needs the screencast portal (`RecordVirtual` / virtual source) over D-Bus + PipeWire | **not built** |
 | Kernel fallback | EVDI virtual DRM connectors | **not built** |
+
+On Windows the differences are fewer but the pieces are different:
+
+| Concern | Mechanism | Coverage |
+|---------|-----------|----------|
+| Input injection | `SendInput` (absolute over the virtual desktop, keys as scancodes) + `InjectSyntheticPointerInput` pen | Windows 10 1809+ for the pen; not into elevated windows (UIPI) |
+| Screen capture | DXGI desktop duplication through COM vtables, pointer shape blended in; GDI `BitBlt` fallback | every monitor, virtual ones included |
+| Virtual monitor | the Virtual Display Driver (IddCx): `SETDISPLAYCOUNT` over `\\.\pipe\MTTVirtualDisplayPipe`, modes added to `vdd_settings.xml`, mode and position with `ChangeDisplaySettingsEx`; stable `OVERSPAN-<id>` names mapped onto its connectors | written, not run live |
+| Webcam | the OBS Virtual Camera's shared memory queue (`OBSVirtualCamVideo`, NV12) | needs OBS Studio installed |
+| Tray | `Shell_NotifyIcon` on a hidden window, popup menu from the same tray state, balloon notifications | Windows 10, 11 |
+| USB | adb only (accessory mode would need a WinUSB driver) | |
 
 ## Packages (`server/internal`)
 

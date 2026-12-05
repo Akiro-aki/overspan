@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// Transfers stay at or below 16 KiB, the accessory driver's buffer on the
+// phone. Every transfer must also end with a short packet, or the other side
+// waits for more: a length that is a multiple of the packet size (64 at full
+// speed, 512 at high, 1024 at super speed) is cut one byte short.
+const (
+	maxTransfer = 16384
+	packetAlign = 64
+)
+
 // The link carries many TCP-like streams over one USB pipe. The phone opens
 // a stream for each connection the app (or its browser) makes to its local
 // port; the computer joins each stream to the Overspan viewer server.

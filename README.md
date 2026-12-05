@@ -1,12 +1,14 @@
 # Overspan
 
-Use a phone, tablet or second laptop as an extra monitor for your Linux
-desktop, over Wi-Fi or a USB cable. The other device needs only a web browser.
+Use a phone, tablet or second laptop as an extra monitor for your Linux or
+Windows desktop, over Wi-Fi or a USB cable. The other device needs only a web
+browser.
 
 - **Extra monitor**: a real new output appears in your layout, beside your others.
 - **Same picture**: share a monitor you already have.
 - Touch, mouse and keyboard on the device control the computer.
-- One static binary per CPU architecture: no libraries, any distribution.
+- One static binary per CPU architecture: no libraries, any distribution, and
+  one exe for Windows 10 and 11.
 
 ## Install
 
@@ -55,6 +57,49 @@ chmod +x Overspan-0.3.0-x86_64.AppImage
 ```
 
 Without FUSE, add `--appimage-extract-and-run`. `make appimage` builds them.
+
+## Windows host
+
+The same server runs on Windows 10 and 11 (x64 and Arm64), so a Windows PC can
+be extended or mirrored to phones, tablets and other computers, with the same
+viewer page, apps and dashboard.
+
+```sh
+make windows-host              # cross-compiles dist/overspan-windows-{amd64,arm64}.exe from any OS
+```
+
+Double-click the exe: it starts Overspan, puts it in the tray and opens the
+dashboard. From a terminal it takes the same commands as on Linux
+(`overspan doctor`, `overspan outputs`, `overspan serve --port …`), plus
+`overspan install-firewall`, which lets viewers through Windows Firewall on
+private networks (it asks for administrator once). When Windows asks whether
+to allow Overspan on the network the first time, allowing it does the same.
+
+- **Same picture** works out of the box, on any monitor. Frames come from DXGI
+  desktop duplication (GDI where that is unavailable), with the pointer drawn in.
+- **Extra monitor** needs the free, signed [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases).
+  Install it once; Overspan then adds a monitor for each device, sized to it,
+  beside your others, and removes it when the device leaves. Monitors you set
+  up in the driver yourself are left alone. A new size is added to the
+  driver's mode list (`vdd_settings.xml`) when its folder is writable. Windows
+  sets each monitor's scale itself: change it in **Settings → Display** and
+  Windows remembers it for that device.
+- **Touch, mouse, keyboard and pen** go in through SendInput and a synthetic pen
+  (pressure, tilt, barrel button, eraser). Keys go in as scancodes, so your
+  keyboard layout applies. Windows ignores injected input on windows of
+  programs running as administrator unless Overspan runs as administrator too,
+  and Ctrl+Alt+Del cannot be sent.
+- **Webcam**: install [OBS Studio](https://obsproject.com). Its *OBS Virtual
+  Camera* receives the device's camera; OBS itself need not run. Browsers,
+  Zoom, Teams, Meet and OBS see it like a USB webcam.
+- **USB cable**: Android devices connect through adb (turn on USB debugging,
+  and have `adb.exe` on PATH). The driverless accessory mode is Linux only.
+- The tray works as on Linux; a connection request shows as a notification,
+  and clicking it opens the menu with **Accept** and **Decline**.
+
+Settings live in `%APPDATA%\Overspan\config.json`; when started from Explorer
+the log goes to `%LOCALAPPDATA%\Overspan\overspan.log`. The exe is not
+code-signed, so SmartScreen warns on first run.
 
 ## Android app
 
@@ -147,10 +192,11 @@ exe is not code-signed, so SmartScreen warns on first run.
 | river, labwc, Wayfire, niri | no | yes | yes |
 | Any X11 desktop | yes, via xrandr (not run live yet) | yes, needs ffmpeg | yes |
 | GNOME / KDE on Wayland | not yet | not yet | yes |
+| Windows 10 / 11 | yes, with the Virtual Display Driver (not run live yet) | yes (tested) | yes (not run live yet) |
 
-Input goes through the kernel's `/dev/uinput`, so it works everywhere. The
-installer adds a `uaccess` udev rule; without udev, add yourself to the
-`input` group.
+On Linux, input goes through the kernel's `/dev/uinput`, so it works
+everywhere. The installer adds a `uaccess` udev rule; without udev, add
+yourself to the `input` group.
 
 ## Ports
 

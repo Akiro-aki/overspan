@@ -8,6 +8,9 @@ import (
 	"image/jpeg"
 )
 
+// Decode reads one JPEG picture.
+func Decode(data []byte) (*image.YCbCr, error) { return decodeJPEG(data) }
+
 // decodeJPEG returns the picture as Y'CbCr, which is what JPEG holds anyway.
 func decodeJPEG(data []byte) (*image.YCbCr, error) {
 	img, err := jpeg.Decode(bytes.NewReader(data))

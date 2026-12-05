@@ -45,6 +45,7 @@ type Server struct {
 	layout   []vdisplay.Output
 	layoutAt time.Time
 	closing  bool
+	desktop  func() // removes the tray icon, if StartDesktop put one there
 	usb      *usbLink
 	cams     map[string]string // loopback device path -> camera viewer id
 	sessions sync.WaitGroup    // one per viewer connection, so Close can wait for cleanup
@@ -121,6 +122,12 @@ func (s *Server) Close() {
 		log.Printf("[warn] some sessions did not finish; check for leftover OVERSPAN monitors")
 	}
 	s.closeUSB()
+	s.mu.Lock()
+	stopDesktop := s.desktop
+	s.mu.Unlock()
+	if stopDesktop != nil {
+		stopDesktop()
+	}
 	if s.inj != nil {
 		s.inj.Close()
 	}

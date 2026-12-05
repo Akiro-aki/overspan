@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package wl is a minimal, dependency-free Wayland client: just enough of the
 // wire protocol to bind globals, enumerate outputs and pull frames through
 // wlr-screencopy. It needs no libwayland and no cgo, so the resulting binary

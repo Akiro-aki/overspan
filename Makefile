@@ -3,7 +3,7 @@
 GOFLAGS := -trimpath -ldflags "-s -w"
 ARCHES  := amd64 arm64 386 arm riscv64
 
-.PHONY: build all appimage windows windows-res test e2e camera-e2e tray-e2e windows-e2e shots clean
+.PHONY: build all appimage windows windows-host windows-res test e2e camera-e2e tray-e2e windows-e2e shots clean
 
 build:
 	cd server && CGO_ENABLED=0 go build $(GOFLAGS) -o ../dist/overspan ./cmd/overspan
@@ -25,12 +25,23 @@ windows:
 	cd windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build $(WINFLAGS) -o ../dist/overspan-viewer.exe ./cmd/overspan-viewer
 	cd windows && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o ../dist/winprobe.exe ./tools/winprobe
 
-# icon, manifest and version info -> the .syso the Go linker picks up
+# Windows host: the same server for Windows 10/11, x64 and Arm64. A GUI-subsystem
+# exe, so a double click opens no console; from a terminal it prints as usual.
+windows-host:
+	@for a in amd64 arm64; do \
+	  echo "building windows/$$a"; \
+	  (cd server && CGO_ENABLED=0 GOOS=windows GOARCH=$$a go build $(WINFLAGS) -o ../dist/overspan-windows-$$a.exe ./cmd/overspan) || exit 1; \
+	done
+
+# icon, manifest and version info -> the .syso files the Go linker picks up
 windows-res:
 	cd windows/res && llvm-windres -O coff -i overspan-viewer.rc -o ../cmd/overspan-viewer/rsrc_windows_amd64.syso
+	cd server/res && llvm-windres -O coff -i overspan.rc -o ../cmd/overspan/rsrc_windows_amd64.syso
+	cd server/res && llvm-windres -O coff --target=aarch64-w64-mingw32 -i overspan.rc -o ../cmd/overspan/rsrc_windows_arm64.syso
 
 test:
 	cd server && go vet ./... && go test ./...
+	cd server && GOOS=windows go vet ./... 2>&1 | grep -v "possible misuse of unsafe.Pointer\|^#" || true
 	cd windows && go vet ./internal/client && go test ./internal/client && GOOS=windows go vet ./... 2>&1 | grep -v "possible misuse of unsafe.Pointer\|^#" || true
 
 # needs a live Hyprland or Sway session
@@ -54,4 +65,4 @@ shots: build
 	node tests/shots.mjs replica/clone-screens; rc=$$?; kill $$pid; exit $$rc
 
 clean:
-	rm -f dist/overspan dist/overspan-linux-* dist/overspan-viewer.exe dist/winprobe.exe dist/Overspan-*.AppImage
+	rm -f dist/overspan dist/overspan-linux-* dist/overspan-windows-*.exe dist/overspan-viewer.exe dist/winprobe.exe dist/Overspan-*.AppImage

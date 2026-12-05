@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"overspan/internal/aoa"
 )
 
 // USB connections reach a loopback-only listener that serves the viewer and
@@ -198,4 +201,51 @@ func (s *Server) handleUSBAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// serveTestLinks accepts TCP connections on a loopback address and treats
+// each as a phone in accessory mode, so the app's link code can be tested
+// without a USB cable (OVERSPAN_USB_TEST_LISTEN).
+func (s *Server) serveTestLinks(u *usbLink, addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if !ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		ln.Close()
+		return errors.New("OVERSPAN_USB_TEST_LISTEN must be a loopback address")
+	}
+	s.logf("warn", "USB test links accepted on %s", ln.Addr())
+	go func() {
+		<-u.stop
+		ln.Close()
+	}()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				d := &appDev{USBDevice: USBDevice{ID: "app-test-" + c.RemoteAddr().String(), Via: "app", Model: "Test link", State: "waiting"}, busy: true}
+				s.mu.Lock()
+				u.app[d.ID] = d
+				s.mu.Unlock()
+				err := aoa.Serve(c, s.usbDial(u), func() {
+					s.mu.Lock()
+					d.State = "ready"
+					s.mu.Unlock()
+					s.logf("info", "USB test link ready")
+					s.notify()
+				})
+				c.Close()
+				s.mu.Lock()
+				delete(u.app, d.ID)
+				s.mu.Unlock()
+				s.logf("info", "USB test link ended: %v", err)
+				s.notify()
+			}()
+		}
+	}()
+	return nil
 }

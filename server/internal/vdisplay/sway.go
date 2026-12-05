@@ -107,20 +107,3 @@ func (w *Sway) Remove(name string) error {
 	_, err := run("swaymsg", "output", name, "unplug")
 	return err
 }
-
-// Wlroots covers compositors that speak wlr-screencopy but have no command
-// for adding outputs (river, labwc, wayfire, niri...). Mirror mode works;
-// extend mode needs a dummy monitor configured by hand or the EVDI module.
-type Wlroots struct{}
-
-func (w *Wlroots) Name() string                        { return "wlroots" }
-func (w *Wlroots) CanCreate() bool                     { return false }
-func (w *Wlroots) Capture() CaptureKind                { return CaptureScreencopy }
-func (w *Wlroots) Create(string, Spec) (string, error) { return "", ErrUnsupported }
-func (w *Wlroots) Remove(string) error                 { return nil }
-func (w *Wlroots) Enforce(string, Spec) error          { return nil }
-
-// Outputs comes from the Wayland protocol itself; positions are unknown to
-// wl_output v4 without xdg-output, so outputs are laid out left to right.
-// Input mapping is approximate on multi-monitor setups.
-func (w *Wlroots) Outputs() ([]Output, error) { return wlOutputs() }

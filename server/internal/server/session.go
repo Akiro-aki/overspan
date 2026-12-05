@@ -239,6 +239,9 @@ func (s *Server) handleViewer(w http.ResponseWriter, r *http.Request) {
 	if scale <= 0 || scale > 3 {
 		scale = 1
 	}
+	if pl, ok := s.backend.(vdisplay.PixelLayout); ok && pl.PixelLayout() {
+		scale = 1
+	}
 	v.spec = vdisplay.Spec{Width: even8(wpx), Height: even8(hpx), Refresh: 60, Scale: scale, Place: st.Placement}
 
 	s.mu.Lock()

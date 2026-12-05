@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
 // Settings is everything the dashboard can change. It is stored as JSON in
-// $XDG_CONFIG_HOME/overspan/config.json.
+// $XDG_CONFIG_HOME/overspan/config.json (%APPDATA%\Overspan\config.json on
+// Windows).
 type Settings struct {
 	Enabled         bool      `json:"enabled"`
 	ServerName      string    `json:"serverName"`
@@ -55,6 +57,10 @@ func defaultSettings() Settings {
 }
 
 func configPath() string {
+	if runtime.GOOS == "windows" {
+		dir, _ := os.UserConfigDir()
+		return filepath.Join(dir, "Overspan", "config.json")
+	}
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {
 		home, _ := os.UserHomeDir()

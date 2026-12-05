@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"overspan/internal/wl"
 )
 
 // X11 works on any X server through xrandr. Drivers that expose VIRTUAL
@@ -157,24 +155,4 @@ func (x *X11) Remove(name string) error {
 	run("xrandr", "--delmonitor", name)
 	_, err := run("xrandr", "--fb", fmt.Sprintf("%dx%d", made.oldFB[0], made.oldFB[1]))
 	return err
-}
-
-// wlOutputs lists outputs over the Wayland protocol, laid out in a row.
-func wlOutputs() ([]Output, error) {
-	s, err := wl.NewScreencopy()
-	if err != nil {
-		return nil, err
-	}
-	defer s.Close()
-	infos, err := s.Outputs()
-	if err != nil {
-		return nil, err
-	}
-	var outs []Output
-	x := 0
-	for i, o := range infos {
-		outs = append(outs, Output{Name: o.Name, X: x, W: o.Width, H: o.Height, PxW: o.Width, PxH: o.Height, Scale: 1, Primary: i == 0})
-		x += o.Width
-	}
-	return outs, nil
 }

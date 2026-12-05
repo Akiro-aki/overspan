@@ -33,15 +33,6 @@ const (
 	relWheel       = 0x08
 	relWheelHiRes  = 0x0b
 	relHWheelHiRes = 0x0c
-
-	BtnLeft   = 0x110
-	BtnRight  = 0x111
-	BtnMiddle = 0x112
-	BtnSide   = 0x113
-	BtnExtra  = 0x114
-
-	// AbsMax is the resolution of the absolute axes.
-	AbsMax = 65535
 )
 
 func ioc(dir, nr, size uintptr) uintptr { return dir<<30 | size<<16 | 'U'<<8 | nr }
@@ -277,13 +268,4 @@ func (in *Injector) Close() {
 	if in.pen != nil {
 		in.pen.close()
 	}
-}
-
-func clamp(v int32) int32 { return max(0, min(AbsMax, v)) }
-
-func b2i(b bool) int32 {
-	if b {
-		return 1
-	}
-	return 0
 }
